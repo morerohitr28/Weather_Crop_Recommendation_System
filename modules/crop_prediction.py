@@ -1,18 +1,17 @@
-from pathlib import Path
+
 import pickle
 import pandas as pd
+import numpy as np
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+from pathlib import Path
+from functools import lru_cache
 
-MODEL_PATH = BASE_DIR / "models" / "crop_model.pkl"
-ENCODER_PATH = BASE_DIR / "models" / "label_encoder.pkl"
 
-with open(MODEL_PATH, "rb") as file:
-    model = pickle.load(file)
+ROOT = Path(__file__).resolve().parent.parent
 
-with open(ENCODER_PATH, "rb") as file:
-    label_encoder = pickle.load(file)
+MODEL_PATH = ROOT / "models" / "crop_model.pkl"
 
+ENCODER_PATH = ROOT / "models" / "label_encoder.pkl"
 
 FEATURES = [
     "N",
@@ -25,99 +24,91 @@ FEATURES = [
 ]
 
 
-def prepare_input(
-    N,
-    P,
-    K,
-    temperature,
-    humidity,
-    ph,
-    rainfall
-):
-    return pd.DataFrame(
-        [[
-            N,
-            P,
-            K,
-            temperature,
-            humidity,
-            ph,
-            rainfall
-        ]],
-        columns=FEATURES
-    )
+@lru_cache(maxsize=1)
+def load_crop_models():
+
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            "crop_model.pkl not found"
+        )
+
+    with open(MODEL_PATH, "rb") as file:
+        model = pickle.load(file)
+
+    with open(ENCODER_PATH, "rb") as file:
+        encoder = pickle.load(file)
+
+    return model, encoder
 
 
-def predict_crop(
-    N,
-    P,
-    K,
-    temperature,
-    humidity,
-    ph,
-    rainfall
-):
-    input_data = prepare_input(
-        N,
-        P,
-        K,
-        temperature,
-        humidity,
-        ph,
-        rainfall
-    )
+def predict_crops(soil_data, weather_data, top_n=3):
 
-    prediction = model.predict(input_data)[0]
+    model, encoder = load_crop_models()
 
-    crop_name = label_encoder.inverse_transform(
-        [prediction]
+    values = {
+        "N": soil_data["N"],
+        "P": soil_data["P"],
+        "K": soil_data["K"],
+        "temperature": weather_data["temperature"],
+        "humidity": weather_data["humidity"],
+        "ph": soil_data["ph"],
+        "rainfall": weather_data["rainfall"]
+    }
+
+    if hasattr(model, "feature_names_in_"):
+
+        columns = list(model.feature_names_in_)
+
+        input_data = pd.DataFrame(
+            [[values[col] for col in columns]],
+            columns=columns
+        )
+
+    else:
+
+        input_data = np.array([
+            [values[col] for col in FEATURES]
+        ])
+
+    probabilities = model.predict_proba(
+        input_data
     )[0]
 
-    return crop_name
-
-
-def predict_top_crops(
-    N,
-    P,
-    K,
-    temperature,
-    humidity,
-    ph,
-    rainfall,
-    top_n=3
-):
-    """
-    Return the top N crop recommendations
-    with their prediction probabilities.
-    """
-
-    input_data = prepare_input(
-        N,
-        P,
-        K,
-        temperature,
-        humidity,
-        ph,
-        rainfall
-    )
-
-    probabilities = model.predict_proba(input_data)[0]
-
-    class_indices = probabilities.argsort()[::-1][:top_n]
+    top_indices = np.argsort(
+        probabilities
+    )[::-1][:top_n]
 
     results = []
 
-    for index in class_indices:
+    for index in top_indices:
 
-        crop_name = label_encoder.inverse_transform(
-            [model.classes_[index]]
-        )[0]
+        label = model.classes_[index]
 
-        probability = probabilities[index] * 100
+        if isinstance(label, (int, np.integer)):
+
+            crop = encoder.inverse_transform(
+                [int(label)]
+            )[0]
+
+        else:
+
+            crop = str(label)
 
         results.append({
-            "crop": crop_name,
-            "confidence": round(probability, 2)
+            "crop": str(crop).title(),
+            "confidence": round(
+                float(probabilities[index]) * 100,
+                2
+            )
         })
 
     return results
+
+
+def recommend_crops(soil_data, weather_data):
+
+    return predict_crops(
+        soil_data,
+        weather_data,
+        top_n=3
+    )

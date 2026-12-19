@@ -1,1050 +1,2263 @@
-import streamlit as st
-from pathlib import Path
-import pickle
-import pandas as pd
 
-from modules.farmer import get_farmer_details
-from modules.image_quality import check_image_quality
-from modules.soil import analyze_soil
-from modules.weather import analyze_weather
-from modules.rainfall_risk import calculate_rainfall_risk
-from modules.recommendation import generate_recommendation
-from utils.validation import (
-    validate_soil_parameters,
-    validate_weather_parameters,
-    validate_farmer_details
+import hashlib
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from modules.soil import (
+    analyze_uploaded_soil,
+    get_available_soil_types,
+    get_soil_information,
+    get_soil_parameters
 )
 
-# ============================================================
-# PATHS
-# ============================================================
+from modules.weather import (
+    search_locations,
+    get_weather_data
+)
 
-BASE_DIR = Path(__file__).resolve().parent
-
-MODEL_PATH = BASE_DIR / "models" / "crop_model.pkl"
-ENCODER_PATH = BASE_DIR / "models" / "label_encoder.pkl"
-
-LAND_UPLOAD_DIR = BASE_DIR / "uploads" / "land"
-SOIL_UPLOAD_DIR = BASE_DIR / "uploads" / "soil"
-
-LAND_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-SOIL_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+from modules.crop_prediction import predict_crops
 
 
-# ============================================================
-# PAGE CONFIG
-# ============================================================
+# ==========================================
+# PROJECT CONFIGURATION
+# ==========================================
+
+ROOT = Path(__file__).resolve().parent
+LOGO_PATH = ROOT / "assets" / "logo.png"
 
 st.set_page_config(
-    page_title="AgriSmart - Crop Recommendation",
+    page_title="AgriSmart",
     page_icon="🌱",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
 
-# ============================================================
+# ==========================================
 # CUSTOM CSS
-# ============================================================
+# ==========================================
 
-st.markdown(
-    """
-    <style>
+st.html("""
+<style>
 
-    .main {
-        background-color: #f5f9f5;
-    }
+.stApp {
+    background-color: #f4f9f4;
+    color: #183b25;
+}
 
-    .block-container {
-        padding-top: 2rem;
-        padding-bottom: 3rem;
-    }
+h1, h2, h3 {
+    color: #14532d;
+}
 
-    h1, h2, h3 {
-        color: #174d2b;
-    }
+[data-testid="stSidebar"] {
+    background-color: #e3f2e3;
+}
 
-    .hero {
-        background: linear-gradient(135deg, #176b36, #2e8b57);
-        padding: 35px;
-        border-radius: 20px;
-        color: white;
-        margin-bottom: 25px;
-    }
+/* METRIC CARDS */
 
-    .hero h1 {
-        color: white;
-        font-size: 42px;
-        margin-bottom: 5px;
-    }
+[data-testid="stMetric"] {
+    background-color: white;
+    border: 1px solid #d5e8d5;
+    padding: 18px;
+    border-radius: 12px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+}
 
-    .hero p {
-        font-size: 18px;
-        margin: 0;
-    }
+[data-testid="stMetricLabel"],
+[data-testid="stMetricValue"] {
+    color: #14532d;
+}
 
-    .crop-result {
-        background: linear-gradient(135deg, #e8f7e8, #d3f0d3);
-        border: 2px solid #2e8b57;
-        padding: 30px;
-        border-radius: 20px;
-        text-align: center;
-        margin-top: 20px;
-        margin-bottom: 25px;
-    }
+/* BUTTON DESIGN */
 
-    .crop-result h1 {
-        font-size: 42px;
-        color: #176b36;
-        margin: 10px 0;
-    }
+.stButton button,
+.stDownloadButton button,
+[data-testid="stFileUploader"] button {
+    background-color: #16803c !important;
+    color: #ffffff !important;
+    border: 1px solid #16803c !important;
+    border-radius: 10px !important;
+    min-height: 45px;
+    padding: 10px 20px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background-color 0.25s ease,
+        border-color 0.25s ease;
+}
 
-    .crop-result p {
-        font-size: 17px;
-        color: #355e3b;
-    }
+/* MOUSE HOVER */
 
-    .top-crop {
-        border: 1px solid #cfe4d2;
-        border-radius: 18px;
-        padding: 25px;
-        text-align: center;
-        background: white;
-        min-height: 220px;
-    }
+.stButton button:hover:not(:disabled),
+.stDownloadButton button:hover:not(:disabled),
+[data-testid="stFileUploader"] button:hover:not(:disabled) {
+    background-color: #14532d !important;
+    color: #ffffff !important;
+    border-color: #14532d !important;
+}
 
-    .top-crop h2 {
-        color: #176b36;
-        margin-bottom: 10px;
-    }
+/* NORMAL COLOR AFTER MOUSE REMOVAL */
 
-    .rank {
-        font-size: 20px;
-        font-weight: bold;
-        color: #2e8b57;
-    }
+.stButton button:focus:not(:hover):not(:disabled),
+.stDownloadButton button:focus:not(:hover):not(:disabled),
+[data-testid="stFileUploader"] button:focus:not(:hover):not(:disabled) {
+    background-color: #16803c !important;
+    color: #ffffff !important;
+    border-color: #16803c !important;
+}
 
-    .crop-name {
-        font-size: 25px;
-        font-weight: bold;
-        color: #174d2b;
-        margin: 15px 0;
-    }
+/* KEYBOARD FOCUS */
 
-    .confidence {
-        font-size: 18px;
-        color: #4f6f52;
-    }
+.stButton button:focus-visible,
+.stDownloadButton button:focus-visible {
+    outline: 2px solid #22a447 !important;
+    outline-offset: 3px;
+}
 
-    .section-box {
-        background: white;
-        padding: 25px;
-        border-radius: 18px;
-        border: 1px solid #dce9df;
-        margin-bottom: 20px;
-    }
+/* DISABLED BUTTONS */
 
-    .metric-card {
-        background: white;
-        border-radius: 15px;
-        padding: 20px;
-        text-align: center;
-        border: 1px solid #dce9df;
-    }
+.stButton button:disabled,
+.stDownloadButton button:disabled,
+[data-testid="stFileUploader"] button:disabled {
+    background-color: #cbd5d1 !important;
+    color: #64748b !important;
+    border-color: #cbd5d1 !important;
+    cursor: not-allowed;
+}
 
-    .metric-title {
-        font-size: 14px;
-        color: #667766;
-        font-weight: bold;
-        text-transform: uppercase;
-    }
+/* DASHBOARD HERO */
 
-    .metric-value {
-        font-size: 28px;
-        font-weight: bold;
-        color: #176b36;
-        margin-top: 8px;
-    }
+.hero {
+    background: linear-gradient(
+        135deg,
+        #14532d,
+        #22a447
+    );
+    padding: 35px;
+    border-radius: 18px;
+    margin-bottom: 25px;
+}
 
-    .footer {
-        text-align: center;
-        color: #6b7d70;
-        margin-top: 50px;
-        padding: 20px;
-    }
+.hero h1 {
+    color: #ffffff !important;
+    font-size: 38px;
+    font-weight: 700;
+    margin: 0 0 15px 0;
+}
 
-    </style>
-    """,
-    unsafe_allow_html=True
-)
+.hero p {
+    color: #e8f5e9 !important;
+    font-size: 17px;
+    margin: 0;
+}
+
+/* PAGE NAVIGATION */
+
+.navigation-title {
+    text-align: center;
+    color: #14532d;
+    font-weight: 600;
+    margin-bottom: 15px;
+}
+
+/* FOOTER */
+
+.footer {
+    text-align: center;
+    color: #64748b;
+    padding: 25px;
+    margin-top: 25px;
+}
+
+</style>
+""")
 
 
-# ============================================================
+# ==========================================
+# APPLICATION PAGES
+# ==========================================
+
+PAGES = [
+    "Dashboard",
+    "Farmer Details",
+    "Soil Analysis",
+    "Weather Analysis",
+    "Crop Recommendation"
+]
+
+
+# ==========================================
+# CROP MARATHI NAMES
+# ==========================================
+
+CROP_NAMES = {
+    "wheat": "गहू",
+    "bajra": "बाजरी",
+    "soybean": "सोयाबीन",
+    "onion": "कांदा",
+    "potato": "बटाटा",
+    "sugarcane": "ऊस",
+    "tomato": "टोमॅटो",
+    "jowar": "ज्वारी"
+}
+
+
+# ==========================================
 # SESSION STATE
-# ============================================================
+# ==========================================
 
-if "farmer_details" not in st.session_state:
-    st.session_state.farmer_details = None
+S = st.session_state
 
-if "soil_result" not in st.session_state:
-    st.session_state.soil_result = None
+defaults = {
+    "navigation": "Dashboard",
+    "farmer": None,
+    "locations": [],
+    "farm_location": None,
+    "soil_result": None,
+    "confirmed_soil": None,
+    "soil_data": None,
+    "weather_data": None,
+    "crop_results": None,
+    "last_image": None,
+    "image_bytes": None,
+    "image_name": None,
+    "soil_mode": "Automatic",
+    "weather_mode": "Automatic",
+    "manual_soil": {},
+    "manual_weather": {},
+    "upload_version": 0,
+    "weather_message": None
+}
 
-if "weather_result" not in st.session_state:
-    st.session_state.weather_result = None
+for key, value in defaults.items():
 
-if "rainfall_result" not in st.session_state:
-    st.session_state.rainfall_result = None
+    if key not in S:
 
-if "image_quality_result" not in st.session_state:
-    st.session_state.image_quality_result = None
-
-if "top_crops" not in st.session_state:
-    st.session_state.top_crops = None
-
-if "recommendation" not in st.session_state:
-    st.session_state.recommendation = None
+        S[key] = value
 
 
-# ============================================================
+# ==========================================
+# WEATHER CACHE
+# ==========================================
+
+@st.cache_data(ttl=600, show_spinner=False)
+def fetch_weather(latitude, longitude):
+
+    return get_weather_data(
+        latitude,
+        longitude
+    )
+
+
+# ==========================================
+# HELPER FUNCTIONS
+# ==========================================
+
+def navigate(page):
+
+    S.navigation = page
+
+
+def save_data(key, data):
+
+    if S[key] != data:
+
+        S[key] = data
+        S.crop_results = None
+
+
+def reset_soil():
+
+    S.soil_result = None
+    S.confirmed_soil = None
+    S.soil_data = None
+    S.crop_results = None
+
+
+def reset_weather():
+
+    S.weather_data = None
+    S.crop_results = None
+    S.weather_message = None
+
+
+def reset_image():
+
+    S.last_image = None
+    S.image_bytes = None
+    S.image_name = None
+    S.upload_version += 1
+
+
+def location_label(location):
+
+    if not location:
+
+        return "Not specified"
+
+    parts = []
+
+    for key in [
+        "name",
+        "admin2",
+        "admin1",
+        "country"
+    ]:
+
+        value = location.get(key)
+
+        if value:
+
+            value = str(value)
+
+            if value not in parts:
+
+                parts.append(value)
+
+    return ", ".join(parts)
+
+
+def soil_metrics(data):
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    c1.metric(
+        "Nitrogen (N)",
+        f"{data['N']:.2f}"
+    )
+
+    c2.metric(
+        "Phosphorus (P)",
+        f"{data['P']:.2f}"
+    )
+
+    c3.metric(
+        "Potassium (K)",
+        f"{data['K']:.2f}"
+    )
+
+    c4.metric(
+        "Soil pH",
+        f"{data['ph']:.2f}"
+    )
+
+
+def weather_metrics(data):
+
+    c1, c2, c3 = st.columns(3)
+
+    c1.metric(
+        "Temperature",
+        f"{data['temperature']:.2f} °C"
+    )
+
+    c2.metric(
+        "Humidity",
+        f"{data['humidity']:.2f}%"
+    )
+
+    c3.metric(
+        "Rainfall",
+        f"{data['rainfall']:.2f} mm"
+    )
+
+
+def mode_selector(kind):
+
+    key = kind + "_mode"
+    widget = key + "_widget"
+
+    def changed():
+
+        S[key] = S[widget]
+
+        save_data(
+            kind + "_data",
+            None
+        )
+
+        if kind == "weather":
+
+            S.weather_message = None
+
+    return st.radio(
+        kind.title() + " Analysis Mode",
+        ["Automatic", "Manual"],
+        index=["Automatic", "Manual"].index(
+            S[key]
+        ),
+        horizontal=True,
+        key=widget,
+        on_change=changed
+    )
+
+
+def validate_weather(data):
+
+    required_keys = [
+        "temperature",
+        "humidity",
+        "rainfall"
+    ]
+
+    if not isinstance(data, dict):
+
+        raise ValueError(
+            "Invalid weather response."
+        )
+
+    if any(
+        data.get(key) is None
+        for key in required_keys
+    ):
+
+        raise ValueError(
+            "Incomplete weather data."
+        )
+
+    return data
+
+
+# ==========================================
+# COMMON PAGE NAVIGATION
+# ==========================================
+
+def page_navigation(page):
+
+    index = PAGES.index(page)
+
+    st.divider()
+
+    st.html(
+        f'<div class="navigation-title">'
+        f'Page {index + 1} of {len(PAGES)}'
+        f'</div>'
+    )
+
+    left, back_col, next_col, right = (
+        st.columns([2, 1.5, 1.5, 2])
+    )
+
+    required = {
+        "Farmer Details": "farmer",
+        "Soil Analysis": "soil_data",
+        "Weather Analysis": "weather_data"
+    }.get(page)
+
+    next_disabled = bool(
+        required and not S[required]
+    )
+
+    back_col.button(
+        "⬅️ Back",
+        key=f"back_{index}",
+        use_container_width=True,
+        disabled=(index == 0),
+        on_click=navigate,
+        args=(PAGES[max(0, index - 1)],)
+    )
+
+    next_col.button(
+        "Finish ✓" if index == 4 else "Next ➡️",
+        key=f"next_{index}",
+        use_container_width=True,
+        disabled=next_disabled,
+        on_click=navigate,
+        args=(PAGES[(index + 1) % len(PAGES)],)
+    )
+
+
+# ==========================================
 # SIDEBAR
-# ============================================================
+# ==========================================
 
 with st.sidebar:
 
-    st.image(
-        "assets/logo.png",
-        use_container_width=True
-    )
+    if LOGO_PATH.exists():
+
+        st.image(
+            str(LOGO_PATH),
+            width=130
+        )
 
     st.title("🌱 AgriSmart")
 
     st.caption(
-        "Weather & Soil-Based Crop Recommendation System"
+        "AI-Powered Agricultural System"
     )
 
     st.divider()
 
     page = st.radio(
         "Navigation",
-        [
-            "👨‍🌾 Farmer & Farm",
-            "🌱 Soil Analysis",
-            "🌦️ Weather Analysis",
-            "🌾 Crop Recommendation"
-        ]
+        PAGES,
+        key="navigation"
     )
 
     st.divider()
 
-    st.info(
-        "Enter soil-test and weather values to receive "
-        "AI-based crop recommendations."
+    st.subheader("System Status")
+
+    status = st.container()
+
+
+# ==========================================
+# PAGE 1: DASHBOARD
+# ==========================================
+
+if page == "Dashboard":
+
+    st.html(
+        '<div class="hero">'
+        '<h1>🌱 Welcome to AgriSmart</h1>'
+        '<p>Intelligent Weather and Soil-Based '
+        'Crop Recommendation System</p>'
+        '</div>'
     )
 
+    c1, c2, c3, c4 = st.columns(4)
 
-# ============================================================
-# HEADER
-# ============================================================
+    c1.metric("Soil Categories", "6")
+    c2.metric("Featured Crops", "8")
+    c3.metric("ML Models", "3")
+    c4.metric("Input Parameters", "7")
 
-st.markdown(
-    """
-    <div class="hero">
-        <h1>🌱 AgriSmart</h1>
-        <p>Weather & Soil-Based Crop Recommendation System</p>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+    st.divider()
+
+    st.subheader("System Features")
+
+    c1, c2 = st.columns(2)
+
+    with c1:
+
+        st.success(
+            "🧪 AI Soil Image Classification"
+        )
+
+        st.success(
+            "🌱 Automatic Soil Parameters"
+        )
+
+        st.success(
+            "✍️ Manual Soil Parameters"
+        )
+
+        st.success(
+            "📍 Farm Location Identification"
+        )
+
+    with c2:
+
+        st.success(
+            "🌦️ Automatic Weather Analysis"
+        )
+
+        st.success(
+            "✍️ Manual Weather Analysis"
+        )
+
+        st.success(
+            "🌧️ Historical Rainfall Analysis"
+        )
+
+        st.success(
+            "🌾 Random Forest Crop Prediction"
+        )
+
+    st.divider()
+
+    st.subheader("Featured Crops")
+
+    columns = st.columns(4)
+
+    for index, (crop, marathi) in enumerate(
+        CROP_NAMES.items()
+    ):
+
+        with columns[index % 4]:
+
+            st.info(
+                f"{crop.title()} ({marathi})"
+            )
+
+    st.divider()
+
+    st.subheader("System Workflow")
+
+    steps = [
+        "Enter Farmer Details",
+        "Complete Soil Analysis",
+        "Complete Weather Analysis",
+        "Get Crop Recommendations",
+        "Download Analysis Report"
+    ]
+
+    for index, step in enumerate(
+        steps,
+        start=1
+    ):
+
+        st.info(
+            f"Step {index}: {step}"
+        )
 
 
-# ============================================================
-# PAGE 1 - FARMER
-# ============================================================
+# ==========================================
+# PAGE 2: FARMER DETAILS
+# ==========================================
 
-if page == "👨‍🌾 Farmer & Farm":
+elif page == "Farmer Details":
 
-    st.header("👨‍🌾 Farmer & Farm Details")
+    st.title("👨‍🌾 Farmer Details")
 
-    st.write(
-        "Enter the basic details of the farmer and farm."
-    )
+    old = S.farmer or {}
 
     with st.container(border=True):
 
-        col1, col2 = st.columns(2)
-
-        with col1:
-
-            farmer_name = st.text_input(
-                "Farmer Name",
-                placeholder="Enter farmer name"
-            )
-
-            location = st.text_input(
-                "Location",
-                placeholder="Example: Pune, Maharashtra"
-            )
-
-        with col2:
-
-            farm_area = st.number_input(
-                "Farm Area (acres)",
-                min_value=0.1,
-                value=1.0,
-                step=0.1
-            )
-
-            soil_type = st.selectbox(
-                "Soil Type",
-                [
-                    "Select",
-                    "Black Soil",
-                    "Red Soil",
-                    "Alluvial Soil",
-                    "Loamy Soil",
-                    "Sandy Soil",
-                    "Clay Soil",
-                    "Other"
-                ]
-            )
-
-    st.subheader("📷 Land Image")
-
-    land_image = st.file_uploader(
-        "Upload a clear image of your farmland",
-        type=["jpg", "jpeg", "png"],
-        key="land_image"
-    )
-
-    st.subheader("🧪 Soil Image")
-
-    soil_image = st.file_uploader(
-        "Upload a clear image of your soil",
-        type=["jpg", "jpeg", "png"],
-        key="soil_image"
-    )
-
-    if st.button(
-        "💾 Save Farmer Details",
-        type="primary",
-        use_container_width=True
-    ):
-
-        validation = validate_farmer_details(
-            farmer_name,
-            location,
-            farm_area
-        )
-
-        if not validation["valid"]:
-
-            for error in validation["errors"]:
-                st.error(error)
-
-        else:
-
-            st.session_state.farmer_details = get_farmer_details(
-                farmer_name,
-                location,
-                farm_area,
-                None if soil_type == "Select" else soil_type
-            )
-
-            # Save land image
-            if land_image is not None:
-
-                land_path = LAND_UPLOAD_DIR / land_image.name
-
-                with open(land_path, "wb") as file:
-                    file.write(land_image.getbuffer())
-
-                st.session_state.image_quality_result = (
-                    check_image_quality(land_path)
-                )
-
-            # Save soil image
-            if soil_image is not None:
-
-                soil_path = SOIL_UPLOAD_DIR / soil_image.name
-
-                with open(soil_path, "wb") as file:
-                    file.write(soil_image.getbuffer())
-
-            st.success(
-                "Farmer and farm details saved successfully."
-            )
-
-
-# ============================================================
-# PAGE 2 - SOIL
-# ============================================================
-
-elif page == "🌱 Soil Analysis":
-
-    st.header("🌱 Soil Analysis")
-
-    st.write(
-        "Enter soil-test values used by the crop prediction model."
-    )
-
-    col1, col2, col3, col4 = st.columns(4)
-
-    with col1:
-        N = st.number_input(
-            "Nitrogen (N)",
-            min_value=0.0,
-            max_value=300.0,
-            value=50.0,
-            step=1.0
-        )
-
-    with col2:
-        P = st.number_input(
-            "Phosphorus (P)",
-            min_value=0.0,
-            max_value=200.0,
-            value=40.0,
-            step=1.0
-        )
-
-    with col3:
-        K = st.number_input(
-            "Potassium (K)",
-            min_value=0.0,
-            max_value=300.0,
-            value=40.0,
-            step=1.0
-        )
-
-    with col4:
-        ph = st.number_input(
-            "Soil pH",
-            min_value=0.0,
-            max_value=14.0,
-            value=6.5,
-            step=0.1
-        )
-
-    if st.button(
-        "🔬 Analyze Soil",
-        type="primary"
-    ):
-
-        validation = validate_soil_parameters(
-            N, P, K, ph
-        )
-
-        if not validation["valid"]:
-
-            for error in validation["errors"]:
-                st.error(error)
-
-        else:
-
-            st.session_state.soil_result = analyze_soil(
-                N, P, K, ph
-            )
-
-            st.success(
-                "Soil analysis completed successfully."
-            )
-
-    if st.session_state.soil_result:
-
-        result = st.session_state.soil_result
-
-        st.subheader("📊 Soil Dashboard")
-
-        c1, c2, c3, c4 = st.columns(4)
+        c1, c2 = st.columns(2)
 
         with c1:
-            st.metric(
-                "Nitrogen",
-                result["nitrogen_status"]
+
+            name = st.text_input(
+                "Farmer Name",
+                value=old.get("name", ""),
+                key="farmer_name_input"
+            )
+
+            village = st.text_input(
+                "Village / City",
+                value=old.get("location", ""),
+                key="farmer_location_input"
             )
 
         with c2:
-            st.metric(
-                "Phosphorus",
-                result["phosphorus_status"]
+
+            district = st.text_input(
+                "District",
+                value=old.get("district", ""),
+                key="farmer_district_input"
             )
 
-        with c3:
-            st.metric(
-                "Potassium",
-                result["potassium_status"]
+            area = st.number_input(
+                "Land Area (Acres)",
+                min_value=0.1,
+                value=float(
+                    old.get("land_area", 1.0)
+                ),
+                step=0.1,
+                key="farmer_area_input"
             )
 
-        with c4:
-            st.metric(
-                "pH",
-                result["ph_status"]
-            )
+    # SAVE BUTTON OUTSIDE CONTAINER
 
-        st.subheader("💡 Soil Guidance")
-
-        for item in result["guidance"]:
-            st.info(item)
-
-
-# ============================================================
-# PAGE 3 - WEATHER
-# ============================================================
-
-elif page == "🌦️ Weather Analysis":
-
-    st.header("🌦️ Weather Analysis")
-
-    st.write(
-        "Enter the current or expected weather conditions."
+    submitted = st.button(
+        "Save Farmer Details",
+        key="save_farmer_details"
     )
 
-    col1, col2, col3 = st.columns(3)
+    if submitted:
 
-    with col1:
+        if not name.strip() or not village.strip():
 
-        temperature = st.number_input(
-            "Temperature (°C)",
-            min_value=-50.0,
-            max_value=60.0,
-            value=25.0,
-            step=0.5
-        )
-
-    with col2:
-
-        humidity = st.number_input(
-            "Humidity (%)",
-            min_value=0.0,
-            max_value=100.0,
-            value=60.0,
-            step=1.0
-        )
-
-    with col3:
-
-        rainfall = st.number_input(
-            "Rainfall (mm)",
-            min_value=0.0,
-            max_value=1000.0,
-            value=100.0,
-            step=1.0
-        )
-
-    if st.button(
-        "🌦️ Analyze Weather",
-        type="primary"
-    ):
-
-        validation = validate_weather_parameters(
-            temperature,
-            humidity,
-            rainfall
-        )
-
-        if not validation["valid"]:
-
-            for error in validation["errors"]:
-                st.error(error)
+            st.error(
+                "Enter farmer name and location."
+            )
 
         else:
 
-            st.session_state.weather_result = analyze_weather(
-                temperature,
-                humidity,
-                rainfall
-            )
+            new_farmer = {
+                "name": name.strip(),
+                "location": village.strip(),
+                "district": district.strip(),
+                "land_area": area
+            }
 
-            st.session_state.rainfall_result = (
-                calculate_rainfall_risk(rainfall)
-            )
+            if S.farmer != new_farmer:
+
+                S.farmer = new_farmer
+                S.locations = []
+                S.farm_location = None
+
+                reset_soil()
+                reset_weather()
+                reset_image()
+
+                S.manual_soil = {}
+                S.manual_weather = {}
 
             st.success(
-                "Weather analysis completed successfully."
+                "Farmer details saved successfully!"
             )
 
-    if st.session_state.weather_result:
+            if not S.locations:
 
-        result = st.session_state.weather_result
+                try:
 
-        st.subheader("🌤️ Weather Dashboard")
+                    with st.spinner(
+                        "Searching farm location..."
+                    ):
+
+                        S.locations = search_locations(
+                            village.strip()
+                        )
+
+                    if not S.locations:
+
+                        st.warning(
+                            "No matching location found. "
+                            "Manual weather mode is available."
+                        )
+
+                except Exception as e:
+
+                    st.warning(
+                        f"Location search failed: {e}"
+                    )
+
+                    st.info(
+                        "Manual weather mode is available."
+                    )
+
+    # CONFIRM FARM LOCATION
+
+    if S.locations:
+
+        st.subheader(
+            "📍 Confirm Farm Location"
+        )
+
+        selected_index = st.selectbox(
+            "Select Correct Location",
+            options=range(len(S.locations)),
+            format_func=lambda i: location_label(
+                S.locations[i]
+            )
+        )
+
+        if st.button(
+            "Confirm Location",
+            key="confirm_farm_location"
+        ):
+
+            selected_location = (
+                S.locations[selected_index]
+            )
+
+            if S.farm_location != selected_location:
+
+                reset_weather()
+                S.manual_weather = {}
+
+            S.farm_location = selected_location
+
+            st.success(
+                "Farm location confirmed!"
+            )
+
+    # SAVED FARMER INFORMATION
+
+    if S.farmer:
+
+        st.divider()
+
+        st.subheader(
+            "Saved Farmer Information"
+        )
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+
+            st.write(
+                f"**Farmer Name:** "
+                f"{S.farmer['name']}"
+            )
+
+            st.write(
+                f"**Village / City:** "
+                f"{S.farmer['location']}"
+            )
+
+        with c2:
+
+            st.write(
+                f"**District:** "
+                f"{S.farmer['district']}"
+            )
+
+            st.write(
+                f"**Land Area:** "
+                f"{S.farmer['land_area']} acres"
+            )
+
+    if S.farm_location:
+
+        st.success(
+            "Confirmed Location: "
+            + location_label(S.farm_location)
+        )
+
+        c1, c2 = st.columns(2)
+
+        c1.metric(
+            "Latitude",
+            round(
+                S.farm_location["latitude"],
+                4
+            )
+        )
+
+        c2.metric(
+            "Longitude",
+            round(
+                S.farm_location["longitude"],
+                4
+            )
+        )
+
+
+# ==========================================
+# PAGE 3: SOIL ANALYSIS
+# ==========================================
+
+elif page == "Soil Analysis":
+
+    st.title("🧪 Soil Analysis")
+
+    st.caption(
+        "Soil image classification and "
+        "parameter analysis"
+    )
+
+    mode = mode_selector("soil")
+
+    st.divider()
+
+    soil_types = list(
+        get_available_soil_types()
+    )
+
+    # ======================================
+    # AUTOMATIC SOIL ANALYSIS
+    # ======================================
+
+    if mode == "Automatic":
+
+        st.subheader(
+            "📷 Upload Soil Image"
+        )
+
+        uploaded = st.file_uploader(
+            "Select Soil Image",
+            type=[
+                "jpg",
+                "jpeg",
+                "png",
+                "webp"
+            ],
+            key=f"upload_{S.upload_version}"
+        )
+
+        if uploaded is not None:
+
+            image_bytes = uploaded.getvalue()
+
+            image_hash = hashlib.sha256(
+                image_bytes
+            ).hexdigest()
+
+            if image_hash != S.last_image:
+
+                reset_soil()
+
+                S.last_image = image_hash
+
+            S.image_bytes = image_bytes
+            S.image_name = uploaded.name
+
+        # DISPLAY IMAGE
+
+        if S.image_bytes is not None:
+
+            c1, c2 = st.columns(2)
+
+            with c1:
+
+                st.image(
+                    S.image_bytes,
+                    caption="Uploaded Soil Image",
+                    use_container_width=True
+                )
+
+            with c2:
+
+                st.subheader(
+                    "Image Information"
+                )
+
+                st.write(
+                    f"**File Name:** "
+                    f"{S.image_name}"
+                )
+
+                st.write(
+                    f"**File Size:** "
+                    f"{len(S.image_bytes)/1024:.2f} KB"
+                )
+
+                st.write(
+                    "**Algorithm:** HOG + HSV + SVM"
+                )
+
+                if st.button(
+                    "Analyze Soil Image",
+                    key="analyze_soil_image"
+                ):
+
+                    reset_soil()
+
+                    try:
+
+                        with st.spinner(
+                            "Analyzing soil image..."
+                        ):
+
+                            S.soil_result = (
+                                analyze_uploaded_soil(
+                                    S.image_name,
+                                    S.image_bytes
+                                )
+                            )
+
+                    except Exception as e:
+
+                        st.error(
+                            f"Soil analysis failed: {e}"
+                        )
+
+        # SOIL CLASSIFICATION RESULT
+
+        result = S.soil_result
+
+        if result:
+
+            st.divider()
+
+            if (
+                result.get("success")
+                and result.get("valid", True)
+                and result.get("predicted_soil_type")
+            ):
+
+                st.success(
+                    "Valid soil image detected "
+                    "by the model!"
+                )
+
+                predicted = str(
+                    result["predicted_soil_type"]
+                ).lower()
+
+                confidence = float(
+                    result.get("confidence", 0)
+                )
+
+                confidence = max(
+                    0.0,
+                    min(1.0, confidence)
+                )
+
+                c1, c2 = st.columns(2)
+
+                c1.metric(
+                    "Predicted Soil Type",
+                    predicted.title()
+                )
+
+                c2.metric(
+                    "Model Confidence",
+                    f"{confidence * 100:.2f}%"
+                )
+
+                st.progress(confidence)
+
+                st.caption(
+                    "Model confidence is not "
+                    "verified classification accuracy."
+                )
+
+                default = (
+                    S.confirmed_soil
+                    or predicted
+                )
+
+                selected = st.selectbox(
+                    "Confirm Soil Type",
+                    soil_types,
+                    index=(
+                        soil_types.index(default)
+                        if default in soil_types
+                        else 0
+                    ),
+                    format_func=str.title,
+                    key=(
+                        "confirm_"
+                        + str(S.last_image)
+                    )
+                )
+
+                if st.button(
+                    "Confirm Soil Type",
+                    key="confirm_soil_type"
+                ):
+
+                    try:
+
+                        data = get_soil_parameters(
+                            selected
+                        )
+
+                        S.confirmed_soil = selected
+
+                        save_data(
+                            "soil_data",
+                            data
+                        )
+
+                    except Exception as e:
+
+                        st.error(str(e))
+
+            else:
+
+                st.error(
+                    result.get(
+                        "message",
+                        "Incorrect image! "
+                        "Please upload a soil image."
+                    )
+                )
+
+        # AUTOMATIC SOIL PARAMETERS
+
+        if S.confirmed_soil:
+
+            try:
+
+                data = get_soil_parameters(
+                    S.confirmed_soil
+                )
+
+                save_data(
+                    "soil_data",
+                    data
+                )
+
+                st.divider()
+
+                st.success(
+                    "Confirmed Soil: "
+                    + S.confirmed_soil.title()
+                )
+
+                information = get_soil_information(
+                    S.confirmed_soil
+                )
+
+                st.info(
+                    information["description"]
+                )
+
+                st.subheader(
+                    "Automatic Soil Parameters"
+                )
+
+                soil_metrics(S.soil_data)
+
+                st.caption(
+                    "NPK and pH are reference "
+                    "estimates, not actual "
+                    "laboratory measurements."
+                )
+
+                st.success(
+                    "Automatic soil analysis completed!"
+                )
+
+            except Exception as e:
+
+                save_data(
+                    "soil_data",
+                    None
+                )
+
+                st.error(str(e))
+
+        if st.button(
+            "Clear Soil Analysis",
+            key="clear_soil_analysis"
+        ):
+
+            reset_soil()
+            reset_image()
+
+            st.rerun()
+
+    # ======================================
+    # MANUAL SOIL ANALYSIS
+    # ======================================
+
+    else:
+
+        st.subheader(
+            "✍️ Manual Soil Parameters"
+        )
+
+        st.info(
+            "Enter soil test values using "
+            "the model's training units."
+        )
+
+        old = S.manual_soil
+
+        default_type = old.get(
+            "soil_type",
+            S.confirmed_soil or soil_types[0]
+        )
+
+        with st.container(border=True):
+
+            selected = st.selectbox(
+                "Select Soil Type",
+                soil_types,
+                index=(
+                    soil_types.index(default_type)
+                    if default_type in soil_types
+                    else 0
+                ),
+                format_func=str.title,
+                key="manual_soil_type_input"
+            )
+
+            c1, c2, c3, c4 = st.columns(4)
+
+            nitrogen = c1.number_input(
+                "Nitrogen (N)",
+                min_value=0.0,
+                value=old.get("N"),
+                step=1.0,
+                key="manual_n_input"
+            )
+
+            phosphorus = c2.number_input(
+                "Phosphorus (P)",
+                min_value=0.0,
+                value=old.get("P"),
+                step=1.0,
+                key="manual_p_input"
+            )
+
+            potassium = c3.number_input(
+                "Potassium (K)",
+                min_value=0.0,
+                value=old.get("K"),
+                step=1.0,
+                key="manual_k_input"
+            )
+
+            ph = c4.number_input(
+                "Soil pH",
+                min_value=0.0,
+                max_value=14.0,
+                value=old.get("ph"),
+                step=0.1,
+                key="manual_ph_input"
+            )
+
+        current_soil = {
+            "soil_type": selected,
+            "N": nitrogen,
+            "P": phosphorus,
+            "K": potassium,
+            "ph": ph,
+            "source": "Manual Input"
+        }
+
+        if (
+            S.soil_data is not None
+            and S.soil_data != current_soil
+        ):
+
+            save_data(
+                "soil_data",
+                None
+            )
+
+        # SAVE BUTTON OUTSIDE CONTAINER
+
+        submitted = st.button(
+            "Save Soil Parameters",
+            key="save_soil_parameters"
+        )
+
+        if submitted:
+
+            if any(
+                value is None
+                for value in [
+                    nitrogen,
+                    phosphorus,
+                    potassium,
+                    ph
+                ]
+            ):
+
+                save_data(
+                    "soil_data",
+                    None
+                )
+
+                st.error(
+                    "Enter all four soil parameters."
+                )
+
+            else:
+
+                S.manual_soil = current_soil.copy()
+
+                save_data(
+                    "soil_data",
+                    current_soil.copy()
+                )
+
+                st.success(
+                    "Manual soil parameters saved!"
+                )
+
+        if S.soil_data:
+
+            st.divider()
+
+            st.subheader(
+                "Saved Soil Parameters"
+            )
+
+            soil_metrics(
+                S.soil_data
+            )
+
+
+# ==========================================
+# PAGE 4: WEATHER ANALYSIS
+# ==========================================
+
+elif page == "Weather Analysis":
+
+    st.title("🌦️ Weather Analysis")
+
+    st.caption(
+        "Current weather, historical rainfall "
+        "and rainfall forecast"
+    )
+
+    mode = mode_selector("weather")
+
+    st.divider()
+
+    # ======================================
+    # AUTOMATIC WEATHER ANALYSIS
+    # ======================================
+
+    if mode == "Automatic":
+
+        location = S.farm_location
+
+        if not location:
+
+            st.warning(
+                "Confirm your farm location "
+                "or select Manual mode."
+            )
+
+        else:
+
+            st.info(
+                "Farm Location: "
+                + location_label(location)
+            )
+
+            # ==================================
+            # ANALYZE WEATHER BUTTON AT TOP
+            # ==================================
+
+            if st.button(
+                "🌦️ Analyze Weather",
+                key="analyze_weather"
+            ):
+
+                S.weather_message = None
+
+                try:
+
+                    with st.spinner(
+                        "Fetching weather data..."
+                    ):
+
+                        data = fetch_weather(
+                            location["latitude"],
+                            location["longitude"]
+                        )
+
+                        data = validate_weather(data)
+
+                        save_data(
+                            "weather_data",
+                            data
+                        )
+
+                    S.weather_message = (
+                        "Weather analysis completed!"
+                    )
+
+                except Exception as e:
+
+                    st.error(
+                        f"Weather analysis failed: {e}"
+                    )
+
+                    st.info(
+                        "Manual weather mode is available."
+                    )
+
+            data = S.weather_data
+
+            if data:
+
+                if S.weather_message:
+
+                    st.success(
+                        S.weather_message
+                    )
+
+                # ==================================
+                # CURRENT WEATHER
+                # ==================================
+
+                st.subheader(
+                    "Current Weather"
+                )
+
+                weather_items = [
+                    (
+                        "temperature",
+                        "Temperature",
+                        " °C"
+                    ),
+                    (
+                        "humidity",
+                        "Humidity",
+                        "%"
+                    ),
+                    (
+                        "wind_speed",
+                        "Wind Speed",
+                        " km/h"
+                    ),
+                    (
+                        "current_rainfall",
+                        "Current Rainfall",
+                        " mm"
+                    )
+                ]
+
+                for col, item in zip(
+                    st.columns(4),
+                    weather_items
+                ):
+
+                    key, label, unit = item
+
+                    value = data.get(key)
+
+                    col.metric(
+                        label,
+                        f"{value:.2f}{unit}"
+                        if value is not None
+                        else "Unavailable"
+                    )
+
+                st.info(
+                    "Weather Condition: "
+                    + str(
+                        data.get(
+                            "weather_condition",
+                            "Unknown"
+                        )
+                    )
+                )
+
+                st.caption(
+                    "Current rainfall refers to "
+                    "the API reporting interval."
+                )
+
+                st.divider()
+
+                # ==================================
+                # RAINFALL ANALYSIS
+                # ==================================
+
+                st.subheader(
+                    "🌧️ Rainfall Analysis"
+                )
+
+                periods = [
+                    (
+                        "rainfall_7_days",
+                        "Last 7 Days"
+                    ),
+                    (
+                        "rainfall_30_days",
+                        "Last 30 Days"
+                    ),
+                    (
+                        "rainfall_90_days",
+                        "Last 90 Days"
+                    ),
+                    (
+                        "forecast_rainfall",
+                        "Next 7 Days"
+                    )
+                ]
+
+                chart = {}
+
+                for col, item in zip(
+                    st.columns(4),
+                    periods
+                ):
+
+                    key, label = item
+
+                    value = data.get(key)
+
+                    col.metric(
+                        label,
+                        f"{value:.2f} mm"
+                        if value is not None
+                        else "Unavailable"
+                    )
+
+                    if value is not None:
+
+                        chart[label] = value
+
+                if chart:
+
+                    rainfall_df = pd.DataFrame({
+                        "Rainfall (mm)": chart
+                    })
+
+                    st.bar_chart(
+                        rainfall_df,
+                        color="#16803c"
+                    )
+
+                st.caption(
+                    "Historical periods overlap. "
+                    "Next 7 days is forecast data."
+                )
+
+                st.divider()
+
+                # ==================================
+                # RAINFALL RISK ANALYSIS
+                # ==================================
+
+                st.subheader(
+                    "Rainfall Risk Analysis"
+                )
+
+                risk = str(
+                    data.get(
+                        "rainfall_risk",
+                        "Unavailable"
+                    )
+                )
+
+                if risk.lower() == "very high":
+
+                    st.error(
+                        f"Forecast Rainfall Level: {risk}"
+                    )
+
+                elif risk.lower() in [
+                    "high",
+                    "moderate"
+                ]:
+
+                    st.warning(
+                        f"Forecast Rainfall Level: {risk}"
+                    )
+
+                else:
+
+                    st.info(
+                        f"Forecast Rainfall Level: {risk}"
+                    )
+
+                st.caption(
+                    "Illustrative thresholds, "
+                    "not official weather warnings."
+                )
+
+                st.caption(
+                    "Source: Open-Meteo | Updated: "
+                    + str(
+                        data.get(
+                            "updated_at",
+                            "Unknown"
+                        )
+                    )
+                )
+
+                if data["rainfall"] == 0:
+
+                    st.info(
+                        "No precipitation was reported "
+                        "for the selected rainfall period."
+                    )
+
+                st.success(
+                    "Automatic weather parameters saved!"
+                )
+
+                # ==================================
+                # REFRESH WEATHER BUTTON AT BOTTOM
+                # ==================================
+
+                if st.button(
+                    "clear Weather Data",
+                    key="refresh_weather"
+                ):
+
+                    try:
+
+                        fetch_weather.clear()
+
+                        with st.spinner(
+                            "clear weather data..."
+                        ):
+
+                            updated_data = fetch_weather(
+                                location["latitude"],
+                                location["longitude"]
+                            )
+
+                            updated_data = validate_weather(
+                                updated_data
+                            )
+
+                            save_data(
+                                "weather_data",
+                                updated_data
+                            )
+
+                        S.weather_message = (
+                            "Weather data refreshed successfully!"
+                        )
+
+                        st.rerun()
+
+                    except Exception as e:
+
+                        st.error(
+                            f"Weather refresh failed: {e}"
+                        )
+
+                        st.info(
+                            "Previous weather data retained."
+                        )
+
+    # ======================================
+    # MANUAL WEATHER ANALYSIS
+    # ======================================
+
+    else:
+
+        st.subheader(
+            "✍️ Manual Weather Parameters"
+        )
+
+        old = S.manual_weather
+
+        with st.container(border=True):
+
+            c1, c2, c3 = st.columns(3)
+
+            temperature = c1.number_input(
+                "Temperature (°C)",
+                value=old.get("temperature"),
+                step=0.1,
+                key="manual_temperature_input"
+            )
+
+            humidity = c2.number_input(
+                "Humidity (%)",
+                min_value=0.0,
+                max_value=100.0,
+                value=old.get("humidity"),
+                step=0.1,
+                key="manual_humidity_input"
+            )
+
+            rainfall = c3.number_input(
+                "Rainfall (mm)",
+                min_value=0.0,
+                value=old.get("rainfall"),
+                step=0.1,
+                key="manual_rainfall_input"
+            )
+
+            periods = [
+                "Previous 30 days",
+                "Previous 90 days",
+                "Seasonal rainfall",
+                "Annual rainfall"
+            ]
+
+            rainfall_period = st.selectbox(
+                "Rainfall Measurement Period",
+                periods,
+                index=periods.index(
+                    old.get(
+                        "rainfall_period",
+                        periods[0]
+                    )
+                ),
+                key="manual_rainfall_period_input"
+            )
+
+        current_weather = {
+            "temperature": temperature,
+            "humidity": humidity,
+            "rainfall": rainfall,
+            "rainfall_period": rainfall_period,
+            "source": "Manual Input"
+        }
+
+        if (
+            S.weather_data is not None
+            and S.weather_data != current_weather
+        ):
+
+            save_data(
+                "weather_data",
+                None
+            )
+
+        # SAVE BUTTON OUTSIDE CONTAINER
+
+        submitted = st.button(
+            "Save Weather Parameters",
+            key="save_weather_parameters"
+        )
+
+        if submitted:
+
+            if any(
+                value is None
+                for value in [
+                    temperature,
+                    humidity,
+                    rainfall
+                ]
+            ):
+
+                save_data(
+                    "weather_data",
+                    None
+                )
+
+                st.error(
+                    "Enter all three weather parameters."
+                )
+
+            else:
+
+                S.manual_weather = (
+                    current_weather.copy()
+                )
+
+                save_data(
+                    "weather_data",
+                    current_weather.copy()
+                )
+
+                st.success(
+                    "Manual weather parameters saved!"
+                )
+
+        if S.weather_data:
+
+            st.divider()
+
+            st.subheader(
+                "Saved Weather Parameters"
+            )
+
+            weather_metrics(
+                S.weather_data
+            )
+
+
+# ==========================================
+# PAGE 5: CROP RECOMMENDATION
+# ==========================================
+
+elif page == "Crop Recommendation":
+
+    st.title("🌾 Crop Recommendation")
+
+    st.caption(
+        "AI-Based Crop Suitability Analysis"
+    )
+
+    soil = S.soil_data
+    weather = S.weather_data
+    farmer = S.farmer or {}
+
+    # ANALYSIS STATUS
+
+    c1, c2, c3 = st.columns(3)
+
+    c1.metric(
+        "Soil Analysis",
+        "Completed" if soil else "Pending"
+    )
+
+    c2.metric(
+        "Weather Analysis",
+        "Completed" if weather else "Pending"
+    )
+
+    ready_count = (
+        (4 if soil else 0)
+        + (3 if weather else 0)
+    )
+
+    c3.metric(
+        "Input Parameters",
+        f"{ready_count}/7"
+    )
+
+    st.divider()
+
+    if not soil or not weather:
+
+        if not soil:
+
+            st.warning(
+                "Complete Soil Analysis first."
+            )
+
+        if not weather:
+
+            st.warning(
+                "Complete Weather Analysis first."
+            )
+
+        st.info(
+            "Use Back or the sidebar "
+            "to complete the analysis."
+        )
+
+    else:
+
+        # FARM INFORMATION
+
+        st.subheader(
+            "👨‍🌾 Farm Information"
+        )
 
         c1, c2, c3 = st.columns(3)
 
         with c1:
-            st.metric(
-                "Temperature",
-                f"{result['temperature']:.1f} °C"
+
+            st.markdown(
+                "**Farmer Name:**"
             )
 
-            st.caption(
-                result["temperature_status"]
+            st.write(
+                farmer.get(
+                    "name",
+                    "Not provided"
+                )
             )
 
         with c2:
-            st.metric(
-                "Humidity",
-                f"{result['humidity']:.1f} %"
+
+            st.markdown(
+                "**Location:**"
             )
 
-            st.caption(
-                result["humidity_status"]
+            st.write(
+                location_label(S.farm_location)
+                if S.farm_location
+                else farmer.get(
+                    "location",
+                    "Not provided"
+                )
             )
 
         with c3:
-            st.metric(
-                "Rainfall",
-                f"{result['rainfall']:.1f} mm"
+
+            st.markdown(
+                "**Soil Type:**"
             )
 
-            st.caption(
-                result["rainfall_status"]
+            st.write(
+                soil["soil_type"].title()
             )
 
-        st.subheader("💡 Weather Guidance")
+        st.divider()
 
-        for item in result["guidance"]:
-            st.info(item)
+        # FINAL MODEL INPUT PARAMETERS
 
-        if st.session_state.rainfall_result:
-
-            rr = st.session_state.rainfall_result
-
-            st.subheader("🌧️ Rainfall Risk")
-
-            if rr["risk_level"] == "High":
-                st.warning(
-                    f"Rainfall Category: {rr['category']} | "
-                    f"Risk: {rr['risk_level']}"
-                )
-            else:
-                st.success(
-                    f"Rainfall Category: {rr['category']} | "
-                    f"Risk: {rr['risk_level']}"
-                )
-
-
-# ============================================================
-# PAGE 4 - CROP RECOMMENDATION
-# ============================================================
-
-elif page == "🌾 Crop Recommendation":
-
-    st.header("🌾 Crop Recommendation")
-
-    st.write(
-        "The Random Forest model ranks crops according to "
-        "their predicted probability."
-    )
-
-    # --------------------------------------------------------
-    # Check required information
-    # --------------------------------------------------------
-
-    if st.session_state.farmer_details is None:
-
-        st.warning(
-            "Please save Farmer & Farm details first."
+        st.subheader(
+            "🤖 Final Model Input Parameters"
         )
 
-        st.stop()
+        soil_metrics(soil)
 
-    if st.session_state.soil_result is None:
+        weather_metrics(weather)
 
-        st.warning(
-            "Please complete Soil Analysis first."
+        c1, c2 = st.columns(2)
+
+        c1.success(
+            "Soil Mode: " + S.soil_mode
         )
 
-        st.stop()
-
-    if st.session_state.weather_result is None:
-
-        st.warning(
-            "Please complete Weather Analysis first."
+        c2.success(
+            "Weather Mode: " + S.weather_mode
         )
-
-        st.stop()
-
-    farmer = st.session_state.farmer_details
-    soil = st.session_state.soil_result
-    weather = st.session_state.weather_result
-
-    # --------------------------------------------------------
-    # INPUT SUMMARY
-    # --------------------------------------------------------
-
-    st.subheader("📋 Input Summary")
-
-    c1, c2, c3 = st.columns(3)
-
-    with c1:
-
-        with st.container(border=True):
-
-            st.markdown("### 👨‍🌾 FARMER")
-
-            st.write(
-                f"**Name:** {farmer['farmer_name']}"
-            )
-
-            st.write(
-                f"**Location:** {farmer['location']}"
-            )
-
-            st.write(
-                f"**Farm Area:** {farmer['farm_area']} acres"
-            )
-
-            if farmer.get("soil_type"):
-                st.write(
-                    f"**Soil Type:** {farmer['soil_type']}"
-                )
-
-    with c2:
-
-        with st.container(border=True):
-
-            st.markdown("### 🌱 SOIL")
-
-            st.write(
-                f"**N:** {soil['N']:.1f}"
-            )
-
-            st.write(
-                f"**P:** {soil['P']:.1f}"
-            )
-
-            st.write(
-                f"**K:** {soil['K']:.1f}"
-            )
-
-            st.write(
-                f"**pH:** {soil['pH']:.1f}"
-            )
-
-    with c3:
-
-        with st.container(border=True):
-
-            st.markdown("### 🌦️ WEATHER")
-
-            st.write(
-                f"**Temperature:** "
-                f"{weather['temperature']:.1f} °C"
-            )
-
-            st.write(
-                f"**Humidity:** "
-                f"{weather['humidity']:.1f} %"
-            )
-
-            st.write(
-                f"**Rainfall:** "
-                f"{weather['rainfall']:.1f} mm"
-            )
-
-    st.divider()
-
-    # --------------------------------------------------------
-    # PREDICT TOP 3
-    # --------------------------------------------------------
-
-    if st.button(
-        "🌾 Predict Top 3 Suitable Crops",
-        type="primary",
-        use_container_width=True
-    ):
-
-        try:
-
-            # Check model files
-
-            if not MODEL_PATH.exists():
-
-                st.error(
-                    f"Model file not found:\n{MODEL_PATH}"
-                )
-
-                st.stop()
-
-            if not ENCODER_PATH.exists():
-
-                st.error(
-                    f"Encoder file not found:\n{ENCODER_PATH}"
-                )
-
-                st.stop()
-
-            if MODEL_PATH.stat().st_size == 0:
-
-                st.error(
-                    "crop_model.pkl is empty. "
-                    "Please retrain the model."
-                )
-
-                st.stop()
-
-            if ENCODER_PATH.stat().st_size == 0:
-
-                st.error(
-                    "label_encoder.pkl is empty. "
-                    "Please retrain the model."
-                )
-
-                st.stop()
-
-            # Load model
-
-            with open(MODEL_PATH, "rb") as file:
-                model = pickle.load(file)
-
-            # Load encoder
-
-            with open(ENCODER_PATH, "rb") as file:
-                encoder = pickle.load(file)
-
-            # Prepare input
-
-            input_data = pd.DataFrame(
-                [[
-                    soil["N"],
-                    soil["P"],
-                    soil["K"],
-                    weather["temperature"],
-                    weather["humidity"],
-                    soil["pH"],
-                    weather["rainfall"]
-                ]],
-                columns=[
-                    "N",
-                    "P",
-                    "K",
-                    "temperature",
-                    "humidity",
-                    "ph",
-                    "rainfall"
-                ]
-            )
-
-            # Prediction probabilities
-
-            probabilities = model.predict_proba(
-                input_data
-            )[0]
-
-            # Get top 3 indexes
-
-            top_indices = probabilities.argsort()[-3:][::-1]
-
-            top_crops = []
-
-            for index in top_indices:
-
-                encoded_class = model.classes_[index]
-
-                crop_name = encoder.inverse_transform(
-                    [encoded_class]
-                )[0]
-
-                confidence = probabilities[index] * 100
-
-                top_crops.append(
-                    {
-                        "crop": crop_name,
-                        "confidence": confidence
-                    }
-                )
-
-            st.session_state.top_crops = top_crops
-
-            # Best crop
-
-            best_crop = top_crops[0]["crop"]
-
-            rainfall_result = st.session_state.rainfall_result
-
-            if rainfall_result is None:
-
-                rainfall_result = calculate_rainfall_risk(
-                    weather["rainfall"]
-                )
-
-            st.session_state.recommendation = (
-                generate_recommendation(
-                    farmer,
-                    best_crop,
-                    rainfall_result,
-                    st.session_state.image_quality_result
-                )
-            )
-
-            st.success(
-                "Top 3 crop prediction completed successfully."
-            )
-
-        except Exception as error:
-
-            st.error(
-                f"Prediction failed: {error}"
-            )
-
-    # --------------------------------------------------------
-    # TOP 3 DISPLAY
-    # --------------------------------------------------------
-
-    if st.session_state.top_crops:
-
-        st.subheader("🏆 Top 3 Crop Recommendations")
 
         st.caption(
-            "Crops are ranked according to the probability "
-            "produced by the trained Random Forest model."
+            "Rainfall Period: "
+            + weather.get(
+                "rainfall_period",
+                "Not specified"
+            )
         )
 
-        crops = st.session_state.top_crops
+        st.success(
+            "All seven model parameters are ready!"
+        )
 
-        columns = st.columns(3)
+        st.caption(
+            "Educational prediction: Training data, "
+            "soil units and rainfall periods "
+            "require validation."
+        )
 
-        medals = ["🥇", "🥈", "🥉"]
+        st.divider()
 
-        for i, crop_data in enumerate(crops):
+        # RANDOM FOREST CROP PREDICTION
 
-            with columns[i]:
+        st.subheader(
+            "🌾 Crop Prediction"
+        )
 
-                with st.container(border=True):
+        st.caption(
+            "Algorithm: Random Forest Classifier"
+        )
 
-                    st.markdown(
-                        f"## {medals[i]}"
+        if st.button(
+            "🌱 Get Crop Recommendations",
+            key="get_crop_recommendations"
+        ):
+
+            S.crop_results = None
+
+            try:
+
+                with st.spinner(
+                    "Analyzing crop suitability..."
+                ):
+
+                    results = predict_crops(
+                        soil,
+                        weather,
+                        top_n=3
                     )
 
-                    st.markdown(
-                        f"### Rank {i + 1}"
-                    )
+                    if not results:
 
-                    st.markdown(
-                        f"## 🌾 {crop_data['crop'].title()}"
-                    )
+                        raise ValueError(
+                            "No crop predictions returned."
+                        )
 
-                    st.metric(
-                        "Confidence",
-                        f"{crop_data['confidence']:.1f}%"
-                    )
+                    S.crop_results = {
+                        "results": results[:3],
+                        "soil_data": soil.copy(),
+                        "weather_data": weather.copy(),
+                        "soil_mode": S.soil_mode,
+                        "weather_mode": S.weather_mode
+                    }
 
-                    # Progress bar
+            except Exception as e:
+
+                st.error(
+                    f"Crop prediction failed: {e}"
+                )
+
+        # TOP 3 RECOMMENDED CROPS
+
+        saved = S.crop_results
+
+        if (
+            saved
+            and saved["soil_data"] == soil
+            and saved["weather_data"] == weather
+            and saved.get("soil_mode") == S.soil_mode
+            and saved.get("weather_mode") == S.weather_mode
+        ):
+
+            results = saved["results"]
+
+            st.success(
+                "Crop prediction completed successfully!"
+            )
+
+            st.subheader(
+                "🏆 Top 3 Recommended Crops"
+            )
+
+            medals = [
+                "🥇",
+                "🥈",
+                "🥉"
+            ]
+
+            for index, crop in enumerate(
+                results
+            ):
+
+                crop_name = crop["crop"]
+
+                marathi = CROP_NAMES.get(
+                    crop_name.lower(),
+                    ""
+                )
+
+                display_name = (
+                    f"{crop_name} ({marathi})"
+                    if marathi
+                    else crop_name
+                )
+
+                score = float(
+                    crop["confidence"]
+                )
+
+                with st.container(
+                    border=True
+                ):
+
+                    c1, c2 = st.columns([3, 1])
+
+                    with c1:
+
+                        st.subheader(
+                            f"{medals[index]} "
+                            f"{display_name}"
+                        )
+
+                        st.caption(
+                            "Highest Ranked Crop"
+                            if index == 0
+                            else "Alternative Crop"
+                        )
+
+                    with c2:
+
+                        st.metric(
+                            "Model Score",
+                            f"{score:.2f}%"
+                        )
 
                     st.progress(
-                        min(
-                            crop_data["confidence"] / 100,
-                            1.0
+                        max(
+                            0.0,
+                            min(
+                                1.0,
+                                score / 100
+                            )
                         )
                     )
 
-        # ----------------------------------------------------
-        # BEST CROP
-        # ----------------------------------------------------
+            # CROP COMPARISON CHART
 
-        best = crops[0]
+            st.subheader(
+                "📊 Crop Recommendation Comparison"
+            )
 
-        st.markdown(
-            f"""
-            <div class="crop-result">
-                <div style="font-size:55px;">🌾</div>
-                <p><b>BEST RECOMMENDED CROP</b></p>
-                <h1>{best['crop'].title()}</h1>
-                <p>
-                    Random Forest confidence:
-                    <b>{best['confidence']:.1f}%</b>
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True
+            crop_df = pd.DataFrame({
+
+                "Crop": [
+                    crop["crop"]
+                    for crop in results
+                ],
+
+                "Model Score (%)": [
+                    crop["confidence"]
+                    for crop in results
+                ]
+
+            })
+
+            st.bar_chart(
+                crop_df.set_index("Crop"),
+                color="#16803c"
+            )
+
+            st.caption(
+                "Model scores are not guaranteed "
+                "crop success rates. Verify results "
+                "before making farming decisions."
+            )
+
+            # DOWNLOAD ANALYSIS REPORT
+
+            st.subheader(
+                "📥 Download Analysis Report"
+            )
+
+            report_rows = []
+
+            for rank, crop in enumerate(
+                results,
+                start=1
+            ):
+
+                report_rows.append({
+
+                    "Farmer": farmer.get(
+                        "name", ""
+                    ),
+
+                    "Location": (
+                        location_label(
+                            S.farm_location
+                        )
+                        if S.farm_location
+                        else farmer.get(
+                            "location", ""
+                        )
+                    ),
+
+                    "District": farmer.get(
+                        "district", ""
+                    ),
+
+                    "Land Area": farmer.get(
+                        "land_area", ""
+                    ),
+
+                    "Soil Type": soil[
+                        "soil_type"
+                    ],
+
+                    "Soil Mode": S.soil_mode,
+
+                    "Weather Mode": S.weather_mode,
+
+                    "Soil Source": soil.get(
+                        "source", ""
+                    ),
+
+                    "Weather Source": weather.get(
+                        "source", ""
+                    ),
+
+                    "Nitrogen": soil["N"],
+
+                    "Phosphorus": soil["P"],
+
+                    "Potassium": soil["K"],
+
+                    "pH": soil["ph"],
+
+                    "Temperature": weather[
+                        "temperature"
+                    ],
+
+                    "Humidity": weather[
+                        "humidity"
+                    ],
+
+                    "Rainfall": weather[
+                        "rainfall"
+                    ],
+
+                    "Rainfall Period": weather.get(
+                        "rainfall_period", ""
+                    ),
+
+                    "Rainfall 7 Days": weather.get(
+                        "rainfall_7_days", ""
+                    ),
+
+                    "Rainfall 30 Days": weather.get(
+                        "rainfall_30_days", ""
+                    ),
+
+                    "Rainfall 90 Days": weather.get(
+                        "rainfall_90_days", ""
+                    ),
+
+                    "Forecast Rainfall": weather.get(
+                        "forecast_rainfall", ""
+                    ),
+
+                    "Rainfall Risk": weather.get(
+                        "rainfall_risk",
+                        "Not available"
+                    ),
+
+                    "Rank": rank,
+
+                    "Recommended Crop": crop[
+                        "crop"
+                    ],
+
+                    "Marathi Name": CROP_NAMES.get(
+                        crop["crop"].lower(),
+                        ""
+                    ),
+
+                    "Model Score": crop[
+                        "confidence"
+                    ],
+
+                    "Prediction Mode": "Educational"
+
+                })
+
+            report_df = pd.DataFrame(
+                report_rows
+            )
+
+            csv_data = report_df.to_csv(
+                index=False
+            ).encode("utf-8-sig")
+
+            st.download_button(
+                label="📥 Download Crop Analysis Report",
+                data=csv_data,
+                file_name="AgriSmart_Report.csv",
+                mime="text/csv"
+            )
+
+
+# ==========================================
+# COMMON NAVIGATION
+# ==========================================
+
+page_navigation(page)
+
+
+# ==========================================
+# SIDEBAR SYSTEM STATUS
+# ==========================================
+
+with status:
+
+    status_items = [
+        (
+            "farmer",
+            "Farmer Registration"
+        ),
+        (
+            "farm_location",
+            "Location Confirmation"
+        ),
+        (
+            "soil_data",
+            "Soil Analysis"
+        ),
+        (
+            "weather_data",
+            "Weather Analysis"
+        ),
+        (
+            "crop_results",
+            "Crop Prediction"
         )
+    ]
 
-        # ----------------------------------------------------
-        # RECOMMENDATION DETAILS
-        # ----------------------------------------------------
+    for key, label in status_items:
 
-        if st.session_state.recommendation:
+        if S[key]:
 
-            recommendation = st.session_state.recommendation
+            st.success(
+                label + " Completed"
+            )
 
-            st.subheader("💡 Recommendation Details")
-
-            c1, c2, c3 = st.columns(3)
-
-            with c1:
-
-                with st.container(border=True):
-
-                    st.markdown("### 🌧️ RAINFALL")
-
-                    st.metric(
-                        "Category",
-                        recommendation[
-                            "rainfall_category"
-                        ]
-                    )
-
-                    st.write(
-                        "Risk:",
-                        recommendation[
-                            "rainfall_risk"
-                        ]
-                    )
-
-            with c2:
-
-                with st.container(border=True):
-
-                    st.markdown("### 📷 IMAGE QUALITY")
-
-                    image_quality = recommendation.get(
-                        "image_quality",
-                        "Not provided"
-                    )
-
-                    st.metric(
-                        "Status",
-                        image_quality
-                    )
-
-            with c3:
-
-                with st.container(border=True):
-
-                    st.markdown("### 🌾 BEST CROP")
-
-                    st.metric(
-                        "Crop",
-                        recommendation[
-                            "recommended_crop"
-                        ].title()
-                    )
-
-            st.subheader("🌱 Final Advice")
+        else:
 
             st.info(
-                recommendation["final_advice"]
+                label + " Pending"
             )
 
-            st.subheader("🌧️ Rainfall Advice")
+    if S.soil_data:
 
-            st.write(
-                recommendation["rainfall_advice"]
-            )
+        st.caption(
+            "Soil Type: "
+            + S.soil_data["soil_type"].title()
+        )
+
+    st.divider()
+
+    st.subheader(
+        "Analysis Modes"
+    )
+
+    st.write(
+        "**Soil:** " + S.soil_mode
+    )
+
+    st.write(
+        "**Weather:** " + S.weather_mode
+    )
+
+    st.divider()
+
+    st.subheader(
+        "Machine Learning"
+    )
+
+    st.info(
+        "HOG + HSV + SVM"
+    )
+
+    st.info(
+        "Random Forest Classifier"
+    )
 
 
-# ============================================================
-# FOOTER
-# ============================================================
+# ==========================================
+# COMMON FOOTER
+# ==========================================
 
-st.markdown(
-    """
-    <div class="footer">
-        🌱 <b>AgriSmart</b> |
-        Weather & Soil-Based Crop Recommendation System<br>
-        Powered by Streamlit & Random Forest Machine Learning
-    </div>
-    """,
-    unsafe_allow_html=True
+st.html(
+    '<div class="footer">'
+    '<hr>'
+    '<b>🌱 AgriSmart</b>'
+    '<p>Intelligent Weather and Soil-Based '
+    'Crop Recommendation System</p>'
+    '<p>Artificial Intelligence &amp; Machine Learning</p>'
+    '</div>'
 )

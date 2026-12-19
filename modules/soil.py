@@ -1,96 +1,110 @@
-# Soil analysis and guidance module
+
+import pandas as pd
+
+from pathlib import Path
+from modules.image_quality import analyze_soil_image
 
 
-def analyze_soil(N, P, K, ph):
-    """
-    Analyze basic soil parameters and provide simple guidance.
+ROOT = Path(__file__).resolve().parent.parent
 
-    Parameters:
-        N  : Nitrogen value
-        P  : Phosphorus value
-        K  : Potassium value
-        ph : Soil pH value
+SOIL_DATA_PATH = ROOT / "data" / "soil_parameters.csv"
 
-    Returns:
-        dict: Soil status and guidance
-    """
+SOIL_TYPES = [
+    "sandy",
+    "clay",
+    "loamy",
+    "silty",
+    "black",
+    "red"
+]
 
-    N = float(N)
-    P = float(P)
-    K = float(K)
-    ph = float(ph)
 
-    # Nutrient status
-    if N < 50:
-        nitrogen_status = "Low"
-    elif N <= 100:
-        nitrogen_status = "Normal"
-    else:
-        nitrogen_status = "High"
+def analyze_uploaded_soil(filename, image_bytes):
 
-    if P < 30:
-        phosphorus_status = "Low"
-    elif P <= 60:
-        phosphorus_status = "Normal"
-    else:
-        phosphorus_status = "High"
+    return analyze_soil_image(filename, image_bytes)
 
-    if K < 30:
-        potassium_status = "Low"
-    elif K <= 80:
-        potassium_status = "Normal"
-    else:
-        potassium_status = "High"
 
-    # Soil pH status
-    if ph < 5.5:
-        ph_status = "Acidic"
-    elif ph <= 7.5:
-        ph_status = "Suitable"
-    else:
-        ph_status = "Alkaline"
+def analyze_soil(filename, image_bytes):
 
-    # General guidance
-    guidance = []
+    return analyze_uploaded_soil(filename, image_bytes)
 
-    if nitrogen_status == "Low":
-        guidance.append(
-            "Nitrogen level is low. Consider appropriate nitrogen management."
+
+def get_available_soil_types():
+
+    return SOIL_TYPES.copy()
+
+
+def confirm_soil_type(predicted_type, selected_type):
+
+    selected_type = selected_type.lower().strip()
+
+    if selected_type not in SOIL_TYPES:
+        raise ValueError("Invalid soil type")
+
+    return selected_type
+
+
+def get_soil_parameters(soil_type):
+
+    soil_type = soil_type.lower().strip()
+
+    if not SOIL_DATA_PATH.exists():
+        raise FileNotFoundError(
+            "soil_parameters.csv not found"
         )
 
-    if phosphorus_status == "Low":
-        guidance.append(
-            "Phosphorus level is low. Consider appropriate phosphorus management."
+    df = pd.read_csv(SOIL_DATA_PATH)
+
+    result = df[
+        df["soil_type"].str.lower() == soil_type
+    ]
+
+    if result.empty:
+        raise ValueError(
+            f"No parameters found for {soil_type}"
         )
 
-    if potassium_status == "Low":
-        guidance.append(
-            "Potassium level is low. Consider appropriate potassium management."
-        )
-
-    if ph_status == "Acidic":
-        guidance.append(
-            "Soil is acidic. Soil amendment may be required based on soil-test advice."
-        )
-
-    elif ph_status == "Alkaline":
-        guidance.append(
-            "Soil is alkaline. Suitable soil management may be required."
-        )
-
-    if not guidance:
-        guidance.append(
-            "The provided soil parameters are within the defined ranges."
-        )
+    row = result.iloc[0]
 
     return {
-        "N": N,
-        "P": P,
-        "K": K,
-        "pH": ph,
-        "nitrogen_status": nitrogen_status,
-        "phosphorus_status": phosphorus_status,
-        "potassium_status": potassium_status,
-        "ph_status": ph_status,
-        "guidance": guidance
+        "soil_type": soil_type,
+        "N": float(row["N"]),
+        "P": float(row["P"]),
+        "K": float(row["K"]),
+        "ph": float(row["ph"]),
+        "source": "Demonstration reference estimates"
+    }
+
+
+def get_soil_information(soil_type):
+
+    descriptions = {
+        "black": "Dark soil with good moisture retention.",
+        "red": "Soil commonly coloured by iron oxides.",
+        "sandy": "Coarse soil with rapid drainage.",
+        "clay": "Fine-textured soil with high water retention.",
+        "loamy": "Mixture of sand, silt and clay.",
+        "silty": "Fine soil with relatively good moisture retention."
+    }
+
+    soil_type = soil_type.lower().strip()
+
+    return {
+        "name": soil_type.title() + " Soil",
+        "description": descriptions.get(
+            soil_type, "Unknown soil type"
+        )
+    }
+
+
+def prepare_soil_data(soil_type):
+
+    parameters = get_soil_parameters(soil_type)
+    information = get_soil_information(soil_type)
+
+    return {
+        **parameters,
+        "soil_name": information["name"],
+        "description": information["description"],
+        "confirmed": True
     }
