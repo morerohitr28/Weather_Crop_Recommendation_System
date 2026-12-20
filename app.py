@@ -42,24 +42,100 @@ st.set_page_config(
 st.html("""
 <style>
 
+/* MAIN BACKGROUND */
+
 .stApp {
-    background-color: #f4f9f4;
-    color: #183b25;
+    background-color: #F4F9F3 !important;
+    color: #183B25;
 }
 
 h1, h2, h3 {
-    color: #14532d;
+    color: #14532D;
 }
 
+[data-testid="stHeader"] {
+    background-color: #F4F9F3;
+}
+
+/* SIDEBAR BACKGROUND */
+
 [data-testid="stSidebar"] {
-    background-color: #e3f2e3;
+    background-color: #E4F2E4 !important;
+}
+
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] p {
+    color: #183B25 !important;
+}
+
+/* SIDEBAR NAVIGATION */
+
+[data-testid="stSidebar"]
+[data-testid="stRadio"] label {
+    width: 100%;
+    padding: 15px 12px;
+    border-radius: 12px;
+    margin-bottom: 6px;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+/* HIDE RADIO CIRCLE */
+
+[data-testid="stSidebar"]
+[data-testid="stRadio"] label > div:first-child {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+/* NAVIGATION TEXT */
+
+[data-testid="stSidebar"]
+[data-testid="stRadio"] label p {
+    color: #183B25 !important;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* NAVIGATION HOVER */
+
+[data-testid="stSidebar"]
+[data-testid="stRadio"] label:hover {
+    background-color: #D0EDD6 !important;
+}
+
+/* SELECTED NAVIGATION */
+
+[data-testid="stSidebar"]
+[data-testid="stRadio"] label:has(input:checked) {
+    background-color: #C5E7CB !important;
+    border-left: 4px solid #15803C;
+}
+
+[data-testid="stSidebar"]
+[data-testid="stRadio"] label:has(input:checked) p {
+    color: #14532D !important;
+}
+
+/* KEYBOARD FOCUS */
+
+[data-testid="stSidebar"]
+[data-testid="stRadio"] label:focus-within {
+    outline: 2px solid #15803C;
+    outline-offset: 2px;
 }
 
 /* METRIC CARDS */
 
 [data-testid="stMetric"] {
-    background-color: white;
-    border: 1px solid #d5e8d5;
+    background-color: #FFFFFF;
+    border: 1px solid #D5E8D5;
     padding: 18px;
     border-radius: 12px;
     box-shadow: 0 2px 6px rgba(0,0,0,0.05);
@@ -67,7 +143,7 @@ h1, h2, h3 {
 
 [data-testid="stMetricLabel"],
 [data-testid="stMetricValue"] {
-    color: #14532d;
+    color: #14532D;
 }
 
 /* BUTTON DESIGN */
@@ -75,65 +151,62 @@ h1, h2, h3 {
 .stButton button,
 .stDownloadButton button,
 [data-testid="stFileUploader"] button {
-    background-color: #16803c !important;
-    color: #ffffff !important;
-    border: 1px solid #16803c !important;
+    background-color: #15803C !important;
+    color: #FFFFFF !important;
+    border: 1px solid #15803C !important;
     border-radius: 10px !important;
     min-height: 45px;
     padding: 10px 20px;
     font-weight: 600;
     cursor: pointer;
-    transition:
-        background-color 0.25s ease,
-        border-color 0.25s ease;
+    transition: background-color 0.25s ease;
 }
 
-/* MOUSE HOVER */
+/* BUTTON HOVER */
 
 .stButton button:hover:not(:disabled),
 .stDownloadButton button:hover:not(:disabled),
 [data-testid="stFileUploader"] button:hover:not(:disabled) {
-    background-color: #14532d !important;
-    color: #ffffff !important;
-    border-color: #14532d !important;
+    background-color: #14532D !important;
+    color: #FFFFFF !important;
+    border-color: #14532D !important;
 }
 
-/* NORMAL COLOR AFTER MOUSE REMOVAL */
+/* BUTTON NORMAL AFTER HOVER */
 
 .stButton button:focus:not(:hover):not(:disabled),
-.stDownloadButton button:focus:not(:hover):not(:disabled),
-[data-testid="stFileUploader"] button:focus:not(:hover):not(:disabled) {
-    background-color: #16803c !important;
-    color: #ffffff !important;
-    border-color: #16803c !important;
+.stDownloadButton button:focus:not(:hover):not(:disabled) {
+    background-color: #15803C !important;
+    color: #FFFFFF !important;
+    border-color: #15803C !important;
 }
 
-/* KEYBOARD FOCUS */
+/* BUTTON FOCUS */
 
 .stButton button:focus-visible,
 .stDownloadButton button:focus-visible {
-    outline: 2px solid #22a447 !important;
+    outline: 2px solid #22A447;
     outline-offset: 3px;
 }
 
-/* DISABLED BUTTONS */
+/* DISABLED BUTTON */
 
 .stButton button:disabled,
 .stDownloadButton button:disabled,
 [data-testid="stFileUploader"] button:disabled {
-    background-color: #cbd5d1 !important;
-    color: #64748b !important;
-    border-color: #cbd5d1 !important;
+    background-color: #CBD5D1 !important;
+    color: #64748B !important;
+    border-color: #CBD5D1 !important;
     cursor: not-allowed;
 }
 
-/* DASHBOARD HERO */
+/* DASHBOARD BANNER */
 
 .hero {
     background: linear-gradient(
         135deg,
-        #14532d,
-        #22a447
+        #14532D,
+        #22A447
     );
     padding: 35px;
     border-radius: 18px;
@@ -141,23 +214,38 @@ h1, h2, h3 {
 }
 
 .hero h1 {
-    color: #ffffff !important;
+    color: #FFFFFF !important;
     font-size: 38px;
     font-weight: 700;
-    margin: 0 0 15px 0;
 }
 
 .hero p {
-    color: #e8f5e9 !important;
+    color: #E4F2E4 !important;
     font-size: 17px;
-    margin: 0;
+}
+
+/* CROP PREDICTION */
+
+.prediction-heading {
+    text-align: center;
+    padding: 15px;
+}
+
+.prediction-heading h2 {
+    color: #14532D;
+    font-size: 30px;
+}
+
+.prediction-heading p {
+    color: #64748B;
+    font-size: 16px;
 }
 
 /* PAGE NAVIGATION */
 
 .navigation-title {
     text-align: center;
-    color: #14532d;
+    color: #14532D;
     font-weight: 600;
     margin-bottom: 15px;
 }
@@ -166,7 +254,7 @@ h1, h2, h3 {
 
 .footer {
     text-align: center;
-    color: #64748b;
+    color: #64748B;
     padding: 25px;
     margin-top: 25px;
 }
@@ -187,6 +275,14 @@ PAGES = [
     "Crop Recommendation"
 ]
 
+NAV_ICONS = {
+    "Dashboard": "🏠",
+    "Farmer Details": "👤",
+    "Soil Analysis": "🧪",
+    "Weather Analysis": "☁️",
+    "Crop Recommendation": "🌱"
+}
+
 
 # ==========================================
 # CROP MARATHI NAMES
@@ -194,12 +290,12 @@ PAGES = [
 
 CROP_NAMES = {
     "wheat": "गहू",
-    "bajra": "बाजरी",
-    "soybean": "सोयाबीन",
-    "onion": "कांदा",
     "potato": "बटाटा",
+    "bajra": "बाजरी",
     "sugarcane": "ऊस",
+    "soybean": "सोयाबीन",
     "tomato": "टोमॅटो",
+    "onion": "कांदा",
     "jowar": "ज्वारी"
 }
 
@@ -232,9 +328,7 @@ defaults = {
 }
 
 for key, value in defaults.items():
-
     if key not in S:
-
         S[key] = value
 
 
@@ -294,7 +388,6 @@ def reset_image():
 def location_label(location):
 
     if not location:
-
         return "Not specified"
 
     parts = []
@@ -308,13 +401,9 @@ def location_label(location):
 
         value = location.get(key)
 
-        if value:
+        if value and str(value) not in parts:
 
-            value = str(value)
-
-            if value not in parts:
-
-                parts.append(value)
+            parts.append(str(value))
 
     return ", ".join(parts)
 
@@ -379,7 +468,6 @@ def mode_selector(kind):
         )
 
         if kind == "weather":
-
             S.weather_message = None
 
     return st.radio(
@@ -396,21 +484,21 @@ def mode_selector(kind):
 
 def validate_weather(data):
 
-    required_keys = [
-        "temperature",
-        "humidity",
-        "rainfall"
-    ]
-
     if not isinstance(data, dict):
 
         raise ValueError(
             "Invalid weather response."
         )
 
+    required = [
+        "temperature",
+        "humidity",
+        "rainfall"
+    ]
+
     if any(
         data.get(key) is None
-        for key in required_keys
+        for key in required
     ):
 
         raise ValueError(
@@ -421,7 +509,7 @@ def validate_weather(data):
 
 
 # ==========================================
-# COMMON PAGE NAVIGATION
+# BACK AND NEXT BUTTONS
 # ==========================================
 
 def page_navigation(page):
@@ -460,7 +548,9 @@ def page_navigation(page):
     )
 
     next_col.button(
-        "Finish ✓" if index == 4 else "Next ➡️",
+        "Finish ✓"
+        if index == len(PAGES) - 1
+        else "Next ➡️",
         key=f"next_{index}",
         use_container_width=True,
         disabled=next_disabled,
@@ -470,7 +560,7 @@ def page_navigation(page):
 
 
 # ==========================================
-# SIDEBAR
+# SIDEBAR NAVIGATION
 # ==========================================
 
 with st.sidebar:
@@ -493,7 +583,11 @@ with st.sidebar:
     page = st.radio(
         "Navigation",
         PAGES,
-        key="navigation"
+        key="navigation",
+        format_func=lambda name: (
+            f"{NAV_ICONS[name]}   {name}"
+        ),
+        label_visibility="collapsed"
     )
 
     st.divider()
@@ -652,12 +746,10 @@ elif page == "Farmer Details":
 
     # SAVE BUTTON OUTSIDE CONTAINER
 
-    submitted = st.button(
+    if st.button(
         "Save Farmer Details",
         key="save_farmer_details"
-    )
-
-    if submitted:
+    ):
 
         if not name.strip() or not village.strip():
 
@@ -714,10 +806,6 @@ elif page == "Farmer Details":
 
                     st.warning(
                         f"Location search failed: {e}"
-                    )
-
-                    st.info(
-                        "Manual weather mode is available."
                     )
 
     # CONFIRM FARM LOCATION
@@ -839,9 +927,7 @@ elif page == "Soil Analysis":
         get_available_soil_types()
     )
 
-    # ======================================
     # AUTOMATIC SOIL ANALYSIS
-    # ======================================
 
     if mode == "Automatic":
 
@@ -876,8 +962,6 @@ elif page == "Soil Analysis":
 
             S.image_bytes = image_bytes
             S.image_name = uploaded.name
-
-        # DISPLAY IMAGE
 
         if S.image_bytes is not None:
 
@@ -989,8 +1073,7 @@ elif page == "Soil Analysis":
                 )
 
                 default = (
-                    S.confirmed_soil
-                    or predicted
+                    S.confirmed_soil or predicted
                 )
 
                 selected = st.selectbox(
@@ -1077,9 +1160,8 @@ elif page == "Soil Analysis":
                 soil_metrics(S.soil_data)
 
                 st.caption(
-                    "NPK and pH are reference "
-                    "estimates, not actual "
-                    "laboratory measurements."
+                    "NPK and pH are reference estimates, "
+                    "not laboratory measurements."
                 )
 
                 st.success(
@@ -1190,19 +1272,14 @@ elif page == "Soil Analysis":
             and S.soil_data != current_soil
         ):
 
-            save_data(
-                "soil_data",
-                None
-            )
+            save_data("soil_data", None)
 
         # SAVE BUTTON OUTSIDE CONTAINER
 
-        submitted = st.button(
+        if st.button(
             "Save Soil Parameters",
             key="save_soil_parameters"
-        )
-
-        if submitted:
+        ):
 
             if any(
                 value is None
@@ -1214,10 +1291,7 @@ elif page == "Soil Analysis":
                 ]
             ):
 
-                save_data(
-                    "soil_data",
-                    None
-                )
+                save_data("soil_data", None)
 
                 st.error(
                     "Enter all four soil parameters."
@@ -1244,9 +1318,7 @@ elif page == "Soil Analysis":
                 "Saved Soil Parameters"
             )
 
-            soil_metrics(
-                S.soil_data
-            )
+            soil_metrics(S.soil_data)
 
 
 # ==========================================
@@ -1266,9 +1338,7 @@ elif page == "Weather Analysis":
 
     st.divider()
 
-    # ======================================
     # AUTOMATIC WEATHER ANALYSIS
-    # ======================================
 
     if mode == "Automatic":
 
@@ -1288,9 +1358,7 @@ elif page == "Weather Analysis":
                 + location_label(location)
             )
 
-            # ==================================
             # ANALYZE WEATHER BUTTON AT TOP
-            # ==================================
 
             if st.button(
                 "🌦️ Analyze Weather",
@@ -1341,13 +1409,9 @@ elif page == "Weather Analysis":
                         S.weather_message
                     )
 
-                # ==================================
                 # CURRENT WEATHER
-                # ==================================
 
-                st.subheader(
-                    "Current Weather"
-                )
+                st.subheader("Current Weather")
 
                 weather_items = [
                     (
@@ -1405,9 +1469,7 @@ elif page == "Weather Analysis":
 
                 st.divider()
 
-                # ==================================
                 # RAINFALL ANALYSIS
-                # ==================================
 
                 st.subheader(
                     "🌧️ Rainfall Analysis"
@@ -1462,7 +1524,7 @@ elif page == "Weather Analysis":
 
                     st.bar_chart(
                         rainfall_df,
-                        color="#16803c"
+                        color="#15803C"
                     )
 
                 st.caption(
@@ -1472,9 +1534,7 @@ elif page == "Weather Analysis":
 
                 st.divider()
 
-                # ==================================
                 # RAINFALL RISK ANALYSIS
-                # ==================================
 
                 st.subheader(
                     "Rainfall Risk Analysis"
@@ -1534,12 +1594,10 @@ elif page == "Weather Analysis":
                     "Automatic weather parameters saved!"
                 )
 
-                # ==================================
-                # REFRESH WEATHER BUTTON AT BOTTOM
-                # ==================================
+                # REFRESH BUTTON AT BOTTOM
 
                 if st.button(
-                    "clear Weather Data",
+                    "🔄 Refresh Weather Data",
                     key="refresh_weather"
                 ):
 
@@ -1548,7 +1606,7 @@ elif page == "Weather Analysis":
                         fetch_weather.clear()
 
                         with st.spinner(
-                            "clear weather data..."
+                            "Refreshing weather data..."
                         ):
 
                             updated_data = fetch_weather(
@@ -1653,19 +1711,14 @@ elif page == "Weather Analysis":
             and S.weather_data != current_weather
         ):
 
-            save_data(
-                "weather_data",
-                None
-            )
+            save_data("weather_data", None)
 
         # SAVE BUTTON OUTSIDE CONTAINER
 
-        submitted = st.button(
+        if st.button(
             "Save Weather Parameters",
             key="save_weather_parameters"
-        )
-
-        if submitted:
+        ):
 
             if any(
                 value is None
@@ -1676,10 +1729,7 @@ elif page == "Weather Analysis":
                 ]
             ):
 
-                save_data(
-                    "weather_data",
-                    None
-                )
+                save_data("weather_data", None)
 
                 st.error(
                     "Enter all three weather parameters."
@@ -1708,9 +1758,7 @@ elif page == "Weather Analysis":
                 "Saved Weather Parameters"
             )
 
-            weather_metrics(
-                S.weather_data
-            )
+            weather_metrics(S.weather_data)
 
 
 # ==========================================
@@ -1728,8 +1776,6 @@ elif page == "Crop Recommendation":
     soil = S.soil_data
     weather = S.weather_data
     farmer = S.farmer or {}
-
-    # ANALYSIS STATUS
 
     c1, c2, c3 = st.columns(3)
 
@@ -1864,19 +1910,21 @@ elif page == "Crop Recommendation":
 
         st.divider()
 
-        # RANDOM FOREST CROP PREDICTION
+        # CENTERED CROP PREDICTION HEADING
 
-        st.subheader(
-            "🌾 Crop Prediction"
+        st.html(
+            '<div class="prediction-heading">'
+            '<h2>🌾 Crop Prediction</h2>'
+            '<p>Algorithm: Random Forest Classifier</p>'
+            '</div>'
         )
 
-        st.caption(
-            "Algorithm: Random Forest Classifier"
-        )
+        # FULL WIDTH PREDICTION BUTTON
 
         if st.button(
             "🌱 Get Crop Recommendations",
-            key="get_crop_recommendations"
+            key="get_crop_recommendations",
+            use_container_width=True
         ):
 
             S.crop_results = None
@@ -1962,9 +2010,7 @@ elif page == "Crop Recommendation":
                     crop["confidence"]
                 )
 
-                with st.container(
-                    border=True
-                ):
+                with st.container(border=True):
 
                     c1, c2 = st.columns([3, 1])
 
@@ -2020,7 +2066,7 @@ elif page == "Crop Recommendation":
 
             st.bar_chart(
                 crop_df.set_index("Crop"),
-                color="#16803c"
+                color="#15803C"
             )
 
             st.caption(
@@ -2163,7 +2209,7 @@ elif page == "Crop Recommendation":
 
 
 # ==========================================
-# COMMON NAVIGATION
+# COMMON PAGE NAVIGATION
 # ==========================================
 
 page_navigation(page)
