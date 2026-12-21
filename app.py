@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 from modules.soil import (
     analyze_uploaded_soil,
@@ -31,18 +32,16 @@ st.set_page_config(
     page_title="AgriSmart",
     page_icon="🌱",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="auto"
 )
 
 
 # ==========================================
-# CUSTOM CSS
+# CUSTOM CSS - DESKTOP AND MOBILE
 # ==========================================
 
 st.html("""
 <style>
-
-/* MAIN BACKGROUND */
 
 .stApp {
     background-color: #F4F9F3 !important;
@@ -50,14 +49,14 @@ st.html("""
 }
 
 h1, h2, h3 {
-    color: #14532D;
+    color: #14532D !important;
 }
 
 [data-testid="stHeader"] {
-    background-color: #F4F9F3;
+    background-color: #F4F9F3 !important;
 }
 
-/* SIDEBAR BACKGROUND */
+/* SIDEBAR */
 
 [data-testid="stSidebar"] {
     background-color: #E4F2E4 !important;
@@ -83,8 +82,6 @@ h1, h2, h3 {
     transition: background-color 0.2s ease;
 }
 
-/* HIDE RADIO CIRCLE */
-
 [data-testid="stSidebar"]
 [data-testid="stRadio"] label > div:first-child {
     position: absolute;
@@ -94,8 +91,6 @@ h1, h2, h3 {
     overflow: hidden;
 }
 
-/* NAVIGATION TEXT */
-
 [data-testid="stSidebar"]
 [data-testid="stRadio"] label p {
     color: #183B25 !important;
@@ -103,14 +98,10 @@ h1, h2, h3 {
     font-weight: 600;
 }
 
-/* NAVIGATION HOVER */
-
 [data-testid="stSidebar"]
 [data-testid="stRadio"] label:hover {
     background-color: #D0EDD6 !important;
 }
-
-/* SELECTED NAVIGATION */
 
 [data-testid="stSidebar"]
 [data-testid="stRadio"] label:has(input:checked) {
@@ -119,16 +110,59 @@ h1, h2, h3 {
 }
 
 [data-testid="stSidebar"]
-[data-testid="stRadio"] label:has(input:checked) p {
-    color: #14532D !important;
-}
-
-/* KEYBOARD FOCUS */
-
-[data-testid="stSidebar"]
 [data-testid="stRadio"] label:focus-within {
     outline: 2px solid #15803C;
-    outline-offset: 2px;
+}
+
+/* VISIBLE INPUT LABELS */
+
+[data-testid="stWidgetLabel"] p,
+[data-testid="stRadio"] label p,
+[data-testid="stCheckbox"] label p {
+    color: #183B25 !important;
+    font-weight: 500;
+}
+
+/* INPUT FIELDS */
+
+[data-baseweb="input"],
+[data-baseweb="base-input"],
+[data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #183B25 !important;
+    border-color: #C5E7CB !important;
+}
+
+input, textarea {
+    color: #183B25 !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: #64748B !important;
+}
+
+/* NUMBER INPUT BUTTONS */
+
+[data-testid="stNumberInput"] button {
+    color: #183B25 !important;
+    background-color: #E4F2E4 !important;
+}
+
+/* FILE UPLOADER */
+
+[data-testid="stFileUploaderDropzone"] {
+    background-color: #E4F2E4 !important;
+    border: 1px dashed #15803C !important;
+}
+
+[data-testid="stFileUploaderDropzone"] small,
+[data-testid="stFileUploaderDropzone"] span {
+    color: #475569 !important;
+}
+
+[data-testid="stFileUploaderDropzone"] button span {
+    color: #FFFFFF !important;
 }
 
 /* METRIC CARDS */
@@ -142,15 +176,16 @@ h1, h2, h3 {
 }
 
 [data-testid="stMetricLabel"],
+[data-testid="stMetricLabel"] p,
 [data-testid="stMetricValue"] {
-    color: #14532D;
+    color: #14532D !important;
 }
 
-/* BUTTON DESIGN */
+/* BUTTONS */
 
 .stButton button,
 .stDownloadButton button,
-[data-testid="stFileUploader"] button {
+[data-testid="stFileUploaderDropzone"] button {
     background-color: #15803C !important;
     color: #FFFFFF !important;
     border: 1px solid #15803C !important;
@@ -162,17 +197,13 @@ h1, h2, h3 {
     transition: background-color 0.25s ease;
 }
 
-/* BUTTON HOVER */
-
 .stButton button:hover:not(:disabled),
 .stDownloadButton button:hover:not(:disabled),
-[data-testid="stFileUploader"] button:hover:not(:disabled) {
+[data-testid="stFileUploaderDropzone"] button:hover:not(:disabled) {
     background-color: #14532D !important;
     color: #FFFFFF !important;
     border-color: #14532D !important;
 }
-
-/* BUTTON NORMAL AFTER HOVER */
 
 .stButton button:focus:not(:hover):not(:disabled),
 .stDownloadButton button:focus:not(:hover):not(:disabled) {
@@ -181,26 +212,22 @@ h1, h2, h3 {
     border-color: #15803C !important;
 }
 
-/* BUTTON FOCUS */
-
 .stButton button:focus-visible,
 .stDownloadButton button:focus-visible {
     outline: 2px solid #22A447;
     outline-offset: 3px;
 }
 
-/* DISABLED BUTTON */
-
 .stButton button:disabled,
 .stDownloadButton button:disabled,
-[data-testid="stFileUploader"] button:disabled {
+[data-testid="stFileUploaderDropzone"] button:disabled {
     background-color: #CBD5D1 !important;
     color: #64748B !important;
     border-color: #CBD5D1 !important;
     cursor: not-allowed;
 }
 
-/* DASHBOARD BANNER */
+/* DASHBOARD HERO */
 
 .hero {
     background: linear-gradient(
@@ -259,6 +286,85 @@ h1, h2, h3 {
     margin-top: 25px;
 }
 
+/* ======================================
+   MOBILE RESPONSIVE DESIGN
+   ====================================== */
+
+@media screen and (max-width: 768px) {
+
+    .block-container {
+        padding-top: 3.5rem !important;
+        padding-bottom: 1rem !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }
+
+    h1 {
+        font-size: 28px !important;
+    }
+
+    h2 {
+        font-size: 23px !important;
+    }
+
+    h3 {
+        font-size: 19px !important;
+    }
+
+    .hero {
+        padding: 20px !important;
+        margin-bottom: 15px !important;
+    }
+
+    .hero h1 {
+        font-size: 26px !important;
+    }
+
+    .hero p {
+        font-size: 14px !important;
+    }
+
+    [data-testid="stMetric"] {
+        padding: 12px !important;
+    }
+
+    [data-testid="stMetricValue"] {
+        font-size: 24px !important;
+    }
+
+    [data-testid="stVerticalBlock"] {
+        gap: 0.8rem !important;
+    }
+
+    .stButton button,
+    .stDownloadButton button {
+        width: 100% !important;
+        min-height: 44px !important;
+    }
+
+    input, textarea {
+        font-size: 16px !important;
+    }
+
+    [data-testid="stFileUploaderDropzone"] {
+        padding: 12px !important;
+    }
+
+    .prediction-heading {
+        padding: 5px !important;
+    }
+
+    .prediction-heading h2 {
+        font-size: 24px !important;
+    }
+
+    .footer {
+        padding: 15px !important;
+        margin-top: 10px !important;
+    }
+
+}
+
 </style>
 """)
 
@@ -285,18 +391,35 @@ NAV_ICONS = {
 
 
 # ==========================================
-# CROP MARATHI NAMES
+# FEATURED CROPS
 # ==========================================
 
 CROP_NAMES = {
     "wheat": "गहू",
-    "potato": "बटाटा",
+    "jowar": "ज्वारी",
     "bajra": "बाजरी",
     "sugarcane": "ऊस",
     "soybean": "सोयाबीन",
-    "tomato": "टोमॅटो",
     "onion": "कांदा",
-    "jowar": "ज्वारी"
+    "tomato": "टोमॅटो",
+    "potato": "बटाटा",
+    "rice": "भात",
+    "chickpea": "हरभरा",
+    "groundnut": "भुईमूग"
+}
+
+CROP_ICONS = {
+    "wheat": "🌾",
+    "jowar": "🌾",
+    "bajra": "🌾",
+    "sugarcane": "🎋",
+    "soybean": "🫘",
+    "onion": "🧅",
+    "tomato": "🍅",
+    "potato": "🥔",
+    "rice": "🍚",
+    "chickpea": "🫘",
+    "groundnut": "🥜"
 }
 
 
@@ -308,6 +431,8 @@ S = st.session_state
 
 defaults = {
     "navigation": "Dashboard",
+    "previous_page": None,
+    "scroll_version": 0,
     "farmer": None,
     "locations": [],
     "farm_location": None,
@@ -330,6 +455,84 @@ defaults = {
 for key, value in defaults.items():
     if key not in S:
         S[key] = value
+
+
+# ==========================================
+# AUTOMATIC SCROLL TO TOP
+# MOBILE + DESKTOP + ALL PAGES
+# ==========================================
+
+def scroll_to_top():
+
+    S.scroll_version += 1
+
+    script = """
+    <script>
+
+    function resetScroll() {
+
+        try {
+
+            const win = window.parent;
+            const doc = win.document;
+
+            const selectors = [
+                '[data-testid="stMain"]',
+                '[data-testid="stMainBlockContainer"]',
+                '[data-testid="stAppViewContainer"]',
+                'section.main',
+                'html',
+                'body'
+            ];
+
+            selectors.forEach(selector => {
+
+                doc.querySelectorAll(selector)
+                    .forEach(element => {
+
+                        element.scrollTop = 0;
+                        element.scrollLeft = 0;
+
+                    });
+
+            });
+
+            if (doc.scrollingElement) {
+                doc.scrollingElement.scrollTop = 0;
+            }
+
+            win.scrollTo(0, 0);
+
+        } catch (error) {
+
+            console.warn(
+                "Scroll reset unavailable:",
+                error
+            );
+
+        }
+
+    }
+
+    resetScroll();
+
+    requestAnimationFrame(resetScroll);
+
+    [100, 300, 500, 800].forEach(delay => {
+
+        setTimeout(resetScroll, delay);
+
+    });
+
+    </script>
+    """
+
+    components.html(
+        script
+        + f"<!-- Navigation {S.scroll_version} -->",
+        height=0,
+        width=0
+    )
 
 
 # ==========================================
@@ -402,7 +605,6 @@ def location_label(location):
         value = location.get(key)
 
         if value and str(value) not in parts:
-
             parts.append(str(value))
 
     return ", ".join(parts)
@@ -524,8 +726,8 @@ def page_navigation(page):
         f'</div>'
     )
 
-    left, back_col, next_col, right = (
-        st.columns([2, 1.5, 1.5, 2])
+    left, back_col, next_col, right = st.columns(
+        [1, 2, 2, 1]
     )
 
     required = {
@@ -560,7 +762,7 @@ def page_navigation(page):
 
 
 # ==========================================
-# SIDEBAR NAVIGATION
+# SIDEBAR
 # ==========================================
 
 with st.sidebar:
@@ -598,6 +800,17 @@ with st.sidebar:
 
 
 # ==========================================
+# SCROLL TO TOP BEFORE RENDERING ANY PAGE
+# ==========================================
+
+if S.previous_page != page:
+
+    S.previous_page = page
+
+    scroll_to_top()
+
+
+# ==========================================
 # PAGE 1: DASHBOARD
 # ==========================================
 
@@ -614,11 +827,19 @@ if page == "Dashboard":
     c1, c2, c3, c4 = st.columns(4)
 
     c1.metric("Soil Categories", "6")
-    c2.metric("Featured Crops", "8")
+
+    c2.metric(
+        "Featured Crops",
+        len(CROP_NAMES)
+    )
+
     c3.metric("ML Models", "3")
+
     c4.metric("Input Parameters", "7")
 
     st.divider()
+
+    # SYSTEM FEATURES
 
     st.subheader("System Features")
 
@@ -662,7 +883,9 @@ if page == "Dashboard":
 
     st.divider()
 
-    st.subheader("Featured Crops")
+    # FEATURED CROPS - OLD DESIGN
+
+    st.subheader("🌾 Featured Crops")
 
     columns = st.columns(4)
 
@@ -672,11 +895,13 @@ if page == "Dashboard":
 
         with columns[index % 4]:
 
-            st.info(
+            st.success(
                 f"{crop.title()} ({marathi})"
             )
 
     st.divider()
+
+    # SYSTEM WORKFLOW
 
     st.subheader("System Workflow")
 
@@ -684,7 +909,7 @@ if page == "Dashboard":
         "Enter Farmer Details",
         "Complete Soil Analysis",
         "Complete Weather Analysis",
-        "Get Crop Recommendations",
+        "Get Top 3 Crop Recommendations",
         "Download Analysis Report"
     ]
 
@@ -706,6 +931,10 @@ elif page == "Farmer Details":
 
     st.title("👨‍🌾 Farmer Details")
 
+    st.caption(
+        "Enter farmer and agricultural land information"
+    )
+
     old = S.farmer or {}
 
     with st.container(border=True):
@@ -717,12 +946,14 @@ elif page == "Farmer Details":
             name = st.text_input(
                 "Farmer Name",
                 value=old.get("name", ""),
+                placeholder="Enter farmer name",
                 key="farmer_name_input"
             )
 
             village = st.text_input(
                 "Village / City",
                 value=old.get("location", ""),
+                placeholder="Enter village or city",
                 key="farmer_location_input"
             )
 
@@ -731,6 +962,7 @@ elif page == "Farmer Details":
             district = st.text_input(
                 "District",
                 value=old.get("district", ""),
+                placeholder="Enter district",
                 key="farmer_district_input"
             )
 
@@ -744,7 +976,7 @@ elif page == "Farmer Details":
                 key="farmer_area_input"
             )
 
-    # SAVE BUTTON OUTSIDE CONTAINER
+    # SAVE FARMER DETAILS
 
     if st.button(
         "Save Farmer Details",
@@ -829,13 +1061,14 @@ elif page == "Farmer Details":
             key="confirm_farm_location"
         ):
 
-            selected_location = (
-                S.locations[selected_index]
-            )
+            selected_location = S.locations[
+                selected_index
+            ]
 
             if S.farm_location != selected_location:
 
                 reset_weather()
+
                 S.manual_weather = {}
 
             S.farm_location = selected_location
@@ -915,8 +1148,7 @@ elif page == "Soil Analysis":
     st.title("🧪 Soil Analysis")
 
     st.caption(
-        "Soil image classification and "
-        "parameter analysis"
+        "Soil image classification and parameter analysis"
     )
 
     mode = mode_selector("soil")
@@ -962,6 +1194,8 @@ elif page == "Soil Analysis":
 
             S.image_bytes = image_bytes
             S.image_name = uploaded.name
+
+        # DISPLAY UPLOADED IMAGE
 
         if S.image_bytes is not None:
 
@@ -1036,8 +1270,7 @@ elif page == "Soil Analysis":
             ):
 
                 st.success(
-                    "Valid soil image detected "
-                    "by the model!"
+                    "Valid soil image detected by the model!"
                 )
 
                 predicted = str(
@@ -1068,12 +1301,13 @@ elif page == "Soil Analysis":
                 st.progress(confidence)
 
                 st.caption(
-                    "Model confidence is not "
-                    "verified classification accuracy."
+                    "Model confidence is not verified "
+                    "classification accuracy."
                 )
 
                 default = (
-                    S.confirmed_soil or predicted
+                    S.confirmed_soil
+                    or predicted
                 )
 
                 selected = st.selectbox(
@@ -1085,10 +1319,7 @@ elif page == "Soil Analysis":
                         else 0
                     ),
                     format_func=str.title,
-                    key=(
-                        "confirm_"
-                        + str(S.last_image)
-                    )
+                    key="confirm_" + str(S.last_image)
                 )
 
                 if st.button(
@@ -1119,7 +1350,7 @@ elif page == "Soil Analysis":
                     result.get(
                         "message",
                         "Incorrect image! "
-                        "Please upload a soil image."
+                        "Please upload a soil image only."
                     )
                 )
 
@@ -1157,7 +1388,9 @@ elif page == "Soil Analysis":
                     "Automatic Soil Parameters"
                 )
 
-                soil_metrics(S.soil_data)
+                soil_metrics(
+                    S.soil_data
+                )
 
                 st.caption(
                     "NPK and pH are reference estimates, "
@@ -1177,6 +1410,8 @@ elif page == "Soil Analysis":
 
                 st.error(str(e))
 
+        # CLEAR SOIL ANALYSIS
+
         if st.button(
             "Clear Soil Analysis",
             key="clear_soil_analysis"
@@ -1187,9 +1422,7 @@ elif page == "Soil Analysis":
 
             st.rerun()
 
-    # ======================================
     # MANUAL SOIL ANALYSIS
-    # ======================================
 
     else:
 
@@ -1272,9 +1505,10 @@ elif page == "Soil Analysis":
             and S.soil_data != current_soil
         ):
 
-            save_data("soil_data", None)
-
-        # SAVE BUTTON OUTSIDE CONTAINER
+            save_data(
+                "soil_data",
+                None
+            )
 
         if st.button(
             "Save Soil Parameters",
@@ -1291,7 +1525,10 @@ elif page == "Soil Analysis":
                 ]
             ):
 
-                save_data("soil_data", None)
+                save_data(
+                    "soil_data",
+                    None
+                )
 
                 st.error(
                     "Enter all four soil parameters."
@@ -1299,7 +1536,9 @@ elif page == "Soil Analysis":
 
             else:
 
-                S.manual_soil = current_soil.copy()
+                S.manual_soil = (
+                    current_soil.copy()
+                )
 
                 save_data(
                     "soil_data",
@@ -1318,7 +1557,9 @@ elif page == "Soil Analysis":
                 "Saved Soil Parameters"
             )
 
-            soil_metrics(S.soil_data)
+            soil_metrics(
+                S.soil_data
+            )
 
 
 # ==========================================
@@ -1358,7 +1599,7 @@ elif page == "Weather Analysis":
                 + location_label(location)
             )
 
-            # ANALYZE WEATHER BUTTON AT TOP
+            # ANALYZE WEATHER BUTTON
 
             if st.button(
                 "🌦️ Analyze Weather",
@@ -1378,7 +1619,9 @@ elif page == "Weather Analysis":
                             location["longitude"]
                         )
 
-                        data = validate_weather(data)
+                        data = validate_weather(
+                            data
+                        )
 
                         save_data(
                             "weather_data",
@@ -1411,7 +1654,9 @@ elif page == "Weather Analysis":
 
                 # CURRENT WEATHER
 
-                st.subheader("Current Weather")
+                st.subheader(
+                    "Current Weather"
+                )
 
                 weather_items = [
                     (
@@ -1594,7 +1839,7 @@ elif page == "Weather Analysis":
                     "Automatic weather parameters saved!"
                 )
 
-                # REFRESH BUTTON AT BOTTOM
+                # REFRESH WEATHER BUTTON
 
                 if st.button(
                     "🔄 Refresh Weather Data",
@@ -1639,9 +1884,7 @@ elif page == "Weather Analysis":
                             "Previous weather data retained."
                         )
 
-    # ======================================
     # MANUAL WEATHER ANALYSIS
-    # ======================================
 
     else:
 
@@ -1686,14 +1929,18 @@ elif page == "Weather Analysis":
                 "Annual rainfall"
             ]
 
+            old_period = old.get(
+                "rainfall_period",
+                periods[0]
+            )
+
             rainfall_period = st.selectbox(
                 "Rainfall Measurement Period",
                 periods,
-                index=periods.index(
-                    old.get(
-                        "rainfall_period",
-                        periods[0]
-                    )
+                index=(
+                    periods.index(old_period)
+                    if old_period in periods
+                    else 0
                 ),
                 key="manual_rainfall_period_input"
             )
@@ -1711,9 +1958,10 @@ elif page == "Weather Analysis":
             and S.weather_data != current_weather
         ):
 
-            save_data("weather_data", None)
-
-        # SAVE BUTTON OUTSIDE CONTAINER
+            save_data(
+                "weather_data",
+                None
+            )
 
         if st.button(
             "Save Weather Parameters",
@@ -1729,7 +1977,10 @@ elif page == "Weather Analysis":
                 ]
             ):
 
-                save_data("weather_data", None)
+                save_data(
+                    "weather_data",
+                    None
+                )
 
                 st.error(
                     "Enter all three weather parameters."
@@ -1758,7 +2009,9 @@ elif page == "Weather Analysis":
                 "Saved Weather Parameters"
             )
 
-            weather_metrics(S.weather_data)
+            weather_metrics(
+                S.weather_data
+            )
 
 
 # ==========================================
@@ -1774,7 +2027,9 @@ elif page == "Crop Recommendation":
     )
 
     soil = S.soil_data
+
     weather = S.weather_data
+
     farmer = S.farmer or {}
 
     c1, c2, c3 = st.columns(3)
@@ -1800,6 +2055,8 @@ elif page == "Crop Recommendation":
     )
 
     st.divider()
+
+    # CHECK ANALYSIS STATUS
 
     if not soil or not weather:
 
@@ -1870,7 +2127,7 @@ elif page == "Crop Recommendation":
 
         st.divider()
 
-        # FINAL MODEL INPUT PARAMETERS
+        # SEVEN INPUT PARAMETERS
 
         st.subheader(
             "🤖 Final Model Input Parameters"
@@ -1883,11 +2140,13 @@ elif page == "Crop Recommendation":
         c1, c2 = st.columns(2)
 
         c1.success(
-            "Soil Mode: " + S.soil_mode
+            "Soil Mode: "
+            + S.soil_mode
         )
 
         c2.success(
-            "Weather Mode: " + S.weather_mode
+            "Weather Mode: "
+            + S.weather_mode
         )
 
         st.caption(
@@ -1910,7 +2169,7 @@ elif page == "Crop Recommendation":
 
         st.divider()
 
-        # CENTERED CROP PREDICTION HEADING
+        # CROP PREDICTION
 
         st.html(
             '<div class="prediction-heading">'
@@ -1918,8 +2177,6 @@ elif page == "Crop Recommendation":
             '<p>Algorithm: Random Forest Classifier</p>'
             '</div>'
         )
-
-        # FULL WIDTH PREDICTION BUTTON
 
         if st.button(
             "🌱 Get Crop Recommendations",
@@ -1961,7 +2218,7 @@ elif page == "Crop Recommendation":
                     f"Crop prediction failed: {e}"
                 )
 
-        # TOP 3 RECOMMENDED CROPS
+        # TOP 3 CROP RECOMMENDATIONS
 
         saved = S.crop_results
 
@@ -1993,17 +2250,26 @@ elif page == "Crop Recommendation":
                 results
             ):
 
-                crop_name = crop["crop"]
+                crop_name = str(
+                    crop["crop"]
+                ).strip()
+
+                crop_key = crop_name.lower()
 
                 marathi = CROP_NAMES.get(
-                    crop_name.lower(),
+                    crop_key,
                     ""
                 )
 
+                icon = CROP_ICONS.get(
+                    crop_key,
+                    "🌱"
+                )
+
                 display_name = (
-                    f"{crop_name} ({marathi})"
+                    f"{crop_name.title()} ({marathi})"
                     if marathi
-                    else crop_name
+                    else crop_name.title()
                 )
 
                 score = float(
@@ -2012,12 +2278,15 @@ elif page == "Crop Recommendation":
 
                 with st.container(border=True):
 
-                    c1, c2 = st.columns([3, 1])
+                    c1, c2 = st.columns(
+                        [3, 1]
+                    )
 
                     with c1:
 
                         st.subheader(
                             f"{medals[index]} "
+                            f"{icon} "
                             f"{display_name}"
                         )
 
@@ -2053,7 +2322,7 @@ elif page == "Crop Recommendation":
             crop_df = pd.DataFrame({
 
                 "Crop": [
-                    crop["crop"]
+                    str(crop["crop"]).title()
                     for crop in results
                 ],
 
@@ -2091,41 +2360,43 @@ elif page == "Crop Recommendation":
                 report_rows.append({
 
                     "Farmer": farmer.get(
-                        "name", ""
+                        "name",
+                        ""
                     ),
 
                     "Location": (
-                        location_label(
-                            S.farm_location
-                        )
+                        location_label(S.farm_location)
                         if S.farm_location
                         else farmer.get(
-                            "location", ""
+                            "location",
+                            ""
                         )
                     ),
 
                     "District": farmer.get(
-                        "district", ""
+                        "district",
+                        ""
                     ),
 
                     "Land Area": farmer.get(
-                        "land_area", ""
+                        "land_area",
+                        ""
                     ),
 
-                    "Soil Type": soil[
-                        "soil_type"
-                    ],
+                    "Soil Type": soil["soil_type"],
 
                     "Soil Mode": S.soil_mode,
 
                     "Weather Mode": S.weather_mode,
 
                     "Soil Source": soil.get(
-                        "source", ""
+                        "source",
+                        ""
                     ),
 
                     "Weather Source": weather.get(
-                        "source", ""
+                        "source",
+                        ""
                     ),
 
                     "Nitrogen": soil["N"],
@@ -2136,36 +2407,35 @@ elif page == "Crop Recommendation":
 
                     "pH": soil["ph"],
 
-                    "Temperature": weather[
-                        "temperature"
-                    ],
+                    "Temperature": weather["temperature"],
 
-                    "Humidity": weather[
-                        "humidity"
-                    ],
+                    "Humidity": weather["humidity"],
 
-                    "Rainfall": weather[
-                        "rainfall"
-                    ],
+                    "Rainfall": weather["rainfall"],
 
                     "Rainfall Period": weather.get(
-                        "rainfall_period", ""
+                        "rainfall_period",
+                        ""
                     ),
 
                     "Rainfall 7 Days": weather.get(
-                        "rainfall_7_days", ""
+                        "rainfall_7_days",
+                        ""
                     ),
 
                     "Rainfall 30 Days": weather.get(
-                        "rainfall_30_days", ""
+                        "rainfall_30_days",
+                        ""
                     ),
 
                     "Rainfall 90 Days": weather.get(
-                        "rainfall_90_days", ""
+                        "rainfall_90_days",
+                        ""
                     ),
 
                     "Forecast Rainfall": weather.get(
-                        "forecast_rainfall", ""
+                        "forecast_rainfall",
+                        ""
                     ),
 
                     "Rainfall Risk": weather.get(
@@ -2175,18 +2445,14 @@ elif page == "Crop Recommendation":
 
                     "Rank": rank,
 
-                    "Recommended Crop": crop[
-                        "crop"
-                    ],
+                    "Recommended Crop": crop["crop"],
 
                     "Marathi Name": CROP_NAMES.get(
-                        crop["crop"].lower(),
+                        str(crop["crop"]).strip().lower(),
                         ""
                     ),
 
-                    "Model Score": crop[
-                        "confidence"
-                    ],
+                    "Model Score": crop["confidence"],
 
                     "Prediction Mode": "Educational"
 
@@ -2272,11 +2538,13 @@ with status:
     )
 
     st.write(
-        "**Soil:** " + S.soil_mode
+        "**Soil:** "
+        + S.soil_mode
     )
 
     st.write(
-        "**Weather:** " + S.weather_mode
+        "**Weather:** "
+        + S.weather_mode
     )
 
     st.divider()
